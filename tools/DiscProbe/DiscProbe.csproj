@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>DiscProbe</AssemblyName>
+    <RootNamespace>DiscProbe</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="..\..\src\IsoSplitter\Core\Iso\Iso9660Writer.cs" Link="Iso9660Writer.cs" />
+    <Compile Include="..\..\src\IsoSplitter\Core\Iso\ElToritoExtractor.cs" Link="ElToritoExtractor.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>IsoSplitter</AssemblyName>
+    <RootNamespace>IsoSplitter</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>0.1.0</Version>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+
+    <!-- 发布为自包含单文件在 publish 时通过属性/参数启用（见 build 脚本），
+         避免每次 dotnet build 都做完整运行时还原。 -->
+  </PropertyGroup>
+
+</Project>

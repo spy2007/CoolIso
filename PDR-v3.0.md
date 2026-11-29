@@ -39,9 +39,9 @@
 | # | 事项 | 决策 | 状态 |
 |---|------|------|------|
 | D1 | 拆分模型 | **单版本跨盘连续安装**（不是"每盘一个版本"，不是"纯文件分块"） | ✅ |
-| D2 | 换盘时机 | 以**经典 setup（`sources\setup.exe`）运行中提示"插入下一张盘"**为设计目标 | ✅ 待 V1 验证 |
-| D3 | 兜底方案 | V1 不成立时，改 PE 阶段「逐盘读分卷入硬盘同一目录 → `setup.exe /installfrom` 一次装完」 | ✅ 已设计待命 |
-| D4 | 目标镜像 | Win10 与 Win11 官方 ISO 均支持（含 24H2+ 新安装程序场景，由 FirPE 直接拉起经典 setup.exe 绕开） | ✅ |
+| D2 | 换盘时机 | ⚠️ **已降级，不再是设计目标**。实测 FirPE **不含** `sources\setup.exe`，经典 setup 换盘路线需把官方安装程序文件集（~900 MiB）也塞进 disc1，与 4.38 GiB 冲突。详见 [DESIGN-CORRECTION](third_party/FirPE/DESIGN-CORRECTION.md) | ⛔ 降级 |
+| D3 | **主路径（原兜底，已转正）** | **PE 引导 + 用 FirPE 自带装机工具一次装完**：disc1 开机进 FirPE → 钩子调用 EasyRC/CGI 等，源指向 `sources\install.swm`；多盘时先把 disc2..N 的分卷收集到硬盘同一目录 | ✅ **转正为主路径** |
+| D4 | 目标镜像 | Win10 与 Win11 官方 ISO 均支持（含 24H2+ 新安装程序场景，改用 PE 内工具安装，不受其安装程序变化影响） | ✅ |
 | D5 | 使用流程 | 严格三步：选镜像 → 选输出 → 开始；体积上限 x 可调（受 D9 约束） | ✅ |
 | D6 | 界面结构 | 沿用《界面结构设计.md》单窗口 5 分区 / 4 状态机；文案与阶段清单按 §16 修订 | ◐ 结构定稿，文案待同步 |
 | **D7** | **技术原则（路线重置）** | **放弃"零额外安装 / 自研引导"**。引导环境改为**内置第三方 FirPE**；镜像生成与分卷**自研为主、三方兜底** | ✅ 已确认 |
@@ -49,7 +49,7 @@
 | D9 | 体积双约束 | **①单文件硬上限 4.00 GiB**（4,294,967,295 B，ISO9660 extent 长度 32 位，ECMA-119 §9）：每个 `installN.swm` 及引导环境内任何单文件不得超；**②单张盘容量上限 4.38 GiB**（单层 DVD-R 标称 4.7 GB 实约 4.38 GiB）。用户设的 x 是②，分卷大小由 `DiscLayoutPlanner` 按 `x − PE引导环境 − 结构开销` 算出并受①截断 | ✅ |
 | D10 | PE 来源与分发 | **工具内置/捆绑 FirPE**（不再要求用户另装 PE） | ✅ |
 | **D11** | **PE 内核与可选择性** | **内置双内核，用户拆分时自行选择**：<br>· **兼容内核** = FirPE **V1.9.x（Win11 23H2）** → 覆盖旧机型（含缺 SSE4.2 的 CPU）<br>· **新硬件内核** = FirPE **V2.1.x（Win11 25H2）** → 覆盖新平台、新驱动<br>· **Win03PE 不纳入**（32 位，无法安装 Win10/11，仅维护用途）<br>· 另提供**手动指定 PE ISO** 入口（精简发行版用） | ✅ 已确认（原 B1 关闭） |
-| D12 | 启动编排 | **保留经典 setup 换盘（D2）**；**PE 仅负责引导**——FirPE 进桌面后自动拉起光盘 `sources\setup.exe` | ✅ 已确认 |
+| D12 | 启动编排 | **FirPE 负责引导 + 用 PE 内工具完成安装**（不是"交给经典 setup 换盘"）。钩子不拉 `setup.exe`（盘上没有），而是调 EasyRC/CGI 并指向 `sources\install.swm` | ✅ 已确认（2026-11-29 修正） |
 | D13 | 工具链 | **自研为主、三方兜底**：默认自研 ISO9660 写入器 + 系统自带 DISM；ESD 解密、超大单文件、FirPE 引导链重建失败时，允许调 FirPE 自带工具或 oscdimg/xorriso/wimlib | ✅ 已确认 |
 | **D14** | **许可与开源** | 本项目**免费、非商业**发布；**自身代码建议 MPL-2.0**（与 FirPE 同族、文件级 copyleft、无冲突）或 MIT；**内置 FirPE 部分保持 MPL-2.0 并单独存放**；须履行「此作品修改自 FirPE」署名 + 官网链接 | ✅ 已确认（原 B2 关闭） |
 | D15 | 发布形态 | **完整版**（内置双内核）与**精简版**（不内置 PE，运行时选用户自备 FirPE ISO）并行发布 | ✅ 新增 |
@@ -106,11 +106,14 @@ FirPE 授权为：**MPL-2.0 源码 + 「所有非盈利非商业用途」+ 保�
 - **FR3 镜像预处理**：识别 `sources\install.wim|install.esd`；WIM 用系统 DISM `/Export-Image` 单版本导出；**加密 ESD 优先用 FirPE 自带 EasyRC/Dism++ / wimlib 兜底解密**；多版本 MVP 取首版本，界面预留版本下拉。
 - **FR4 分卷拆分**：`DISM /Split-Image` 按 x 产出 `install.swm, install2.swm …`；按**数字序**排序（`install2` 先于 `install10`）。
 - **FR5 多张可启动 ISO 生成**：**disc1** = 所选 PE 内核 + 最小接口目录 `\FirPE\` + 首卷 `install.swm`（BIOS/UEFI 双引导链原样保留）；**disc2..N** = 仅本盘分卷 `installN.swm`，卷标含盘号，**刻意不写引导记录**（防止换盘误启动进 PE）。
-- **FR6 PE 自动拉起 setup（核心）**：向 disc1 注入启动脚本，使 FirPE 进桌面后自动运行光盘上的经典 `sources\setup.exe`。
-  - **P-A（首选）个性化接口目录**：disc1 根放 `\FirPE\`，`Hooks\afterDesktop.cmd` 内 `start "" "<探测到的光驱>\sources\setup.exe"`；**脚本须 GBK/ANSI 编码**。`\FirPE\Startup\` 或 `config.ini` 可作等效落点。
-  - **P-B（兜底）改 PE 的 boot.wim**：`Dism /Mount-Wim` → 写 `Windows\System32\winpeshl.ini` 的 `[LaunchApps]` → `/Commit`。**须先确认 FirPE 内核是否已被 PECMD/自有启动链接管**，避免冲突。
-  - **盘符动态探测**：PE 下光驱盘符不固定，脚本必须遍历探测含 `sources\setup.exe` 的盘，禁止硬编码。
-  - **不破坏性注入**：只加脚本与最小目录，不删改 FirPE 原有引导与工具（D18）。
+- **FR6 FirPE 钩子注入（已按实测修正）**：向 disc1 注入 `\FirPE\Hooks\afterDesktop.cmd`，使 FirPE 进桌面后自动开始安装。
+  - **不再拉 `setup.exe`** —— 实测 FirPE ISO **不含** `sources\setup.exe`（它是纯维护 PE）。钩子改为调用 PE 自带装机工具：
+    **EasyRC V3**（`X:\Program Files (x86)\系统部署\EasyRC\EasyRCV3.exe`，支持 WIM/SWM/ESD）或 **CGI**（`...\系统部署\CGI\CGI.exe`）。
+  - **源指向** disc1 上的 `sources\install.swm`（首个分卷），由钩子以参数或 ini 传入。
+  - **盘符定位**：用 `%~d0` 反推脚本自身所在盘（disc1 光驱），**不用 `%USBDrive%`**（官方定义为「U盘:\FirPE」，光盘下无意义）；
+    并保留遍历 `D..Z` 探测 `sources\install.swm` 的回退（R21/R26）。
+  - **编码**：脚本必须 GBK/ANSI、无 BOM（`cmd.exe` 按 ANSI 解析，BOM 会导致首行出错）。已实现于 `tools/DiscProbe` 的 `hooks` 命令。
+  - **不破坏性注入**：只新增 `\FirPE\` 目录，不改 PE 二进制（P-A 路线，规避 R27）。
 - **FR7 PE 内核选择（新）**：界面提供「引导内核」下拉：`兼容（旧机型 · 23H2）`（默认）/ `新硬件（新机型 · 25H2）` / `手动指定 PE ISO`；显示所选内核的估算体积与预估盘数。
 - **FR8 进度与日志**：阶段清单 + 百分比进度 + 可折叠命令日志；失败定位阶段并给原因与重试。
 - **FR9 结果展示**：列出全部 ISO（大小、"第一张：含 FirPE 引导"），一键打开目录、查看换盘说明。
@@ -235,10 +238,10 @@ FirPE 授权为：**MPL-2.0 源码 + 「所有非盈利非商业用途」+ 保�
 ### 10.1 拆分流程（工具内）
 选 ISO（校验并回显 esd/wim、版本数、大小）→ 选输出目录（显示可用空间）→ 选引导内核（FR7，默认兼容）→ 调体积上限（默认 4.38 GiB）→ 开始 → 阶段进度（读取 → WIM/ESD 预处理 → Split-Image → 组装 PE 引导环境 → 注入启动脚本 → 生成 disc1..N）→ 结果列表 → 打开目录 / 查看换盘说明。
 
-### 10.2 安装流程（目标机器，按 D2）
-刻录 disc1..N → **disc1 开机（BIOS/UEFI）进入 FirPE** → **FirPE 桌面阶段自动拉起光盘 `sources\setup.exe`（经典安装程序）** → 分区 → 复制/应用镜像 → **按提示插入下一张盘直至完成** → 重启进 OOBE。
-（V1 不成立则替换为 D3：逐盘读分卷到硬盘同一目录 → 读齐后 `setup.exe /installfrom` 一次装完。）
+### 10.2 安装流程（目标机器，按 D3 主路径）
+刻录 disc1..N → **disc1 开机（BIOS/UEFI）进入 FirPE** → **FirPE 桌面阶段由 `\FirPE\Hooks\afterDesktop.cmd` 自动启动装机工具（EasyRC/CGI）** → 源指向 disc1 的 `sources\install.swm` → 提示插入 disc2..N 并把后续分卷收入硬盘同一目录 → 一次安装完成 → 重启进入 OOBE。
 
+> 说明：FirPE 不含 `sources\setup.exe`，故不走"经典 setup 换盘"。详见 [DESIGN-CORRECTION](third_party/FirPE/DESIGN-CORRECTION.md)。
 ---
 
 ## 11. 第一版不做
@@ -256,7 +259,7 @@ FirPE 授权为：**MPL-2.0 源码 + 「所有非盈利非商业用途」+ 保�
 
 | 编号 | 验收项 | 方法 | 状态 |
 |---|---|---|---|
-| V1 | **经典 setup 跨盘换盘行为** | 2-disc 样盘在 VM/真机实测，判定走 D2 还是 D3 | ⬜ 待做（**最高优先级**） |
+| V1 | ~~经典 setup 跨盘换盘行为~~ | - | ⛔ **作废**：D2 已降级，不再依赖该行为（见 [DESIGN-CORRECTION](third_party/FirPE/DESIGN-CORRECTION.md)） |
 | V2 | 拆分产物体积 | 每张 ISO ≤ x 且每个 swm ≤ 4.00 GiB；**双内核各回归一次** | ◐ v1.0 @2.0GiB 已过；换内核对须重测 |
 | V3 | disc1 可引导 | **BIOS 与 UEFI 双方式进 FirPE 并自动拉起 setup** | ⬜ 待做（v1.0 结论已作废） |
 | V4 | 端到端安装 | VM 完成 Win10 与 Win11 各一次至桌面 | ⬜ 待做（依赖 V1/V3） |
@@ -265,7 +268,7 @@ FirPE 授权为：**MPL-2.0 源码 + 「所有非盈利非商业用途」+ 保�
 | V7 | DISM 环节正确性 | 真镜像导出 + 拆分 + 复核 | ✅ v1.0 |
 | V8 | 组装 + Windows 真实挂载 | disc1 由 Windows 挂载按名读取、哈希一致 | ◐ **须按 PE 版 disc1 重做** |
 | V9 | ~~官方 boot.wim 注入 winpeshl.ini~~ | — | ⛔ **作废**（改由 V10 覆盖） |
-| **V10** | **PE 启动脚本注入** | 注入 `afterDesktop.cmd` → 开机自动进桌面并拉起 `sources\setup.exe`；**盘符探测正确** | ◐ **目录发现机制已实测通过**（`FindWinPEProfilePath` 能命中 CDFS 光盘根 `FirPE`），脚本执行与拉起 setup 待真机/VM 验证。见 [M1 报告](third_party/FirPE/M1-VERIFICATION.md) |
+| **V10** | **FirPE 钩子注入** | 注入 `afterDesktop.cmd` → 开机自动进桌面并启动装机工具，源指向 `sources\install.swm`；盘符探测正确 | ◐ 目录发现机制与脚本生成已验证（见 [M2](third_party/FirPE/M2-VERIFICATION.md)）；**装机工具实际执行待真机** |
 | **V11** | **开源与许可合规** | 仓库含 LICENSE、`third_party/FirPE` 许可与 SOURCE.md（URL+SHA-256）、README 含「此作品修改自 FirPE」+ 官网链接 + 非商业声明 | ⬜ 待做（§4） |
 | **V12** | **双内核可选可用** | 两种内核各产出一次 disc1，均能进 PE 并拉起 setup；界面体积/盘数回显正确 | ⬜ 待做（FR7/D11） |
 | **V13** | **El Torito 原样提取** | 自建 disc1 的引导目录与原 PE ISO 逐字段一致，校验和为小端累加 0x0000 | ⬜ 待做（§7.4/R24） |

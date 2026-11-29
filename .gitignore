@@ -8,6 +8,8 @@ publish/
 
 # ---------- PE / 镜像二进制：绝不进仓库（PDR v3.0 §4.4）----------
 assets/
+_build/
+素材库/
 *.iso
 *.wim
 *.esd
@@ -28,3 +30,7 @@ e2e-diag.ps1
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# ---------- NuGet / 工具残留 ----------
+NuGet/
+*.nupkg

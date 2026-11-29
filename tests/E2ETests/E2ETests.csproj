@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>E2ETests</AssemblyName>
+    <RootNamespace>E2ETests</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="IsoProbe.cs" />
+    <Compile Include="AssembleOnly.cs" />
+    <Compile Include="Fr6Test.cs" />
+    <!-- 链接产品源文件，端到端跑真实流水线 -->
+    <Compile Include="..\..\src\IsoSplitter\Core\ProcessRunner.cs" />
+    <Compile Include="..\..\src\IsoSplitter\Core\ToolManager.cs" />
+    <Compile Include="..\..\src\IsoSplitter\Core\SplitService.cs" />
+    <Compile Include="..\..\src\IsoSplitter\Core\SplitJob.cs" />
+    <Compile Include="..\..\src\IsoSplitter\Core\DiscBuilder.cs" />
+    <Compile Include="..\..\src\IsoSplitter\Core\BootWimPatcher.cs" />
+    <Compile Include="..\..\src\IsoSplitter\Core\DiscLayoutPlanner.cs" />
+    <Compile Include="..\..\src\IsoSplitter\Core\Iso\Iso9660Writer.cs" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>IsoWriterTests</AssemblyName>
+    <RootNamespace>IsoWriterTests</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="IsoParse.cs" />
+    <Compile Include="LayoutTests.cs" />
+    <!-- 直接链接被测源文件，保证测的就是产品代码 -->
+    <Compile Include="..\..\src\IsoSplitter\Core\Iso\Iso9660Writer.cs" />
+    <Compile Include="..\..\src\IsoSplitter\Core\DiscLayoutPlanner.cs" />
+    <Compile Include="..\..\src\IsoSplitter\Core\DiscBuilder.cs" />
+  </ItemGroup>
+
+</Project>

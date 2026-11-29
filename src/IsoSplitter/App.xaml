@@ -1,0 +1,17 @@
+<Application x:Class="IsoSplitter.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <!-- 全局设计令牌（对应《界面结构设计.md》§11 布局栅格与视觉层级） -->
+        <SolidColorBrush x:Key="Brush.Accent" Color="#2F6FED"/>
+        <SolidColorBrush x:Key="Brush.AccentText" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="Brush.Secondary" Color="#6B7280"/>
+        <SolidColorBrush x:Key="Brush.Danger" Color="#D14343"/>
+        <SolidColorBrush x:Key="Brush.Success" Color="#2E9E57"/>
+        <SolidColorBrush x:Key="Brush.Warning" Color="#C87F17"/>
+        <SolidColorBrush x:Key="Brush.Border" Color="#D6DAE1"/>
+        <SolidColorBrush x:Key="Brush.Surface" Color="#F6F7F9"/>
+    </Application.Resources>
+</Application>
