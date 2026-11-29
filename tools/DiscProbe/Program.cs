@@ -162,18 +162,25 @@ internal static class Program
         var peIso = args[1];
         var outDir = args[2];
         string? swm = null;
+        string? swmDir = null;
         string? iface = null;
         string? mountDrive = null;
+        bool noJoliet = false, noUdf = false;
         string name = "disc1-boot.iso";
 
-        for (int i = 3; i < args.Length - 1; i++)
+        // 注意：循环上界必须是 args.Length（原为 Length-1，会漏掉最后一个开关，
+        // 导致 "--no-joliet --no-udf" 这类放在末尾的标志被静默忽略）。
+        for (int i = 3; i < args.Length; i++)
         {
             switch (args[i])
             {
                 case "--with-swm": swm = args[++i]; break;
+                case "--swm-dir":  swmDir = args[++i]; break;
                 case "--iface":    iface = args[++i]; break;
                 case "--name":     name = args[++i]; break;
                 case "--mount":    mountDrive = args[++i]; break;
+                case "--no-joliet": noJoliet = true; break;
+                case "--no-udf":    noUdf = true; break;
             }
         }
 
@@ -220,8 +227,8 @@ internal static class Program
                 SystemId = "WINPE",
                 PublisherId = "ISO Splitter",
                 ApplicationId = "ISO Splitter (FirPE)",
-                EnableJoliet = true,
-                EnableUdfRecognition = true,
+                EnableJoliet = !noJoliet,
+                EnableUdfRecognition = !noUdf,
                 RawBootCatalog = el.Catalog,
                 RawBiosBootImage = biosImg,
                 RawEfiBootImage = efiImg,
@@ -263,7 +270,19 @@ internal static class Program
             }
 
             // 4) 加入分卷
-            if (swm is not null)
+            if (swmDir is not null && Directory.Exists(swmDir))
+            {
+                var volFiles = Directory.GetFiles(swmDir, "install*.swm")
+                                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                                        .ToArray();
+                Console.WriteLine($"[4] 加入 {volFiles.Length} 个分卷 ...");
+                foreach (var vf in volFiles)
+                {
+                    w.AddFile("sources/" + Path.GetFileName(vf), vf);
+                    Console.WriteLine($"    {Path.GetFileName(vf)}  {new FileInfo(vf).Length / 1024 / 1024} MiB");
+                }
+            }
+            else if (swm is not null)
             {
                 Console.WriteLine($"[4] 加入分卷 {Path.GetFileName(swm)} ...");
                 w.AddFile("sources/" + Path.GetFileName(swm), swm);

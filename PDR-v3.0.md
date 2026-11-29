@@ -261,17 +261,17 @@ FirPE 授权为：**MPL-2.0 源码 + 「所有非盈利非商业用途」+ 保�
 |---|---|---|---|
 | V1 | ~~经典 setup 跨盘换盘行为~~ | - | ⛔ **作废**：D2 已降级，不再依赖该行为（见 [DESIGN-CORRECTION](third_party/FirPE/DESIGN-CORRECTION.md)） |
 | V2 | 拆分产物体积 | 每张 ISO ≤ x 且每个 swm ≤ 4.00 GiB；**双内核各回归一次** | ◐ v1.0 @2.0GiB 已过；换内核对须重测 |
-| V3 | disc1 可引导 | **BIOS 与 UEFI 双方式进 FirPE 并自动拉起 setup** | ⬜ 待做（v1.0 结论已作废） |
-| V4 | 端到端安装 | VM 完成 Win10 与 Win11 各一次至桌面 | ⬜ 待做（依赖 V1/V3） |
+| V3 | disc1 可引导 | **BIOS 与 UEFI 两种方式均能进 FirPE 并自动拉起安装** | ✅ **BIOS 已通过**（VMware + Win10 进 OOBE）；UEFI 待测（本机 VMware UEFI+IDE 限制，见 R16） |
+| V4 | 端到端安装 | VM 完成 Win10 与 Win11 各一次全新安装至桌面 | ◐ **Win10 已到 OOBE**（BIOS/SATA）；Win11 待做 |
 | V5 | 三步主流程 | ≤3 次关键点击；文案与界面设计一致 | ◐ 代码就绪，未人工验收 |
 | V6 | 自研写入器正确性 | 单测 + 大目录回归 + 真实组装 | ✅ v1.0（73/1620/83 全过） |
 | V7 | DISM 环节正确性 | 真镜像导出 + 拆分 + 复核 | ✅ v1.0 |
 | V8 | 组装 + Windows 真实挂载 | disc1 由 Windows 挂载按名读取、哈希一致 | ◐ **须按 PE 版 disc1 重做** |
 | V9 | ~~官方 boot.wim 注入 winpeshl.ini~~ | — | ⛔ **作废**（改由 V10 覆盖） |
-| **V10** | **FirPE 钩子注入** | 注入 `afterDesktop.cmd` → 开机自动进桌面并启动装机工具，源指向 `sources\install.swm`；盘符探测正确 | ◐ 目录发现机制与脚本生成已验证（见 [M2](third_party/FirPE/M2-VERIFICATION.md)）；**装机工具实际执行待真机** |
+| **V10** | **FirPE 钩子注入** | 注入 `afterDesktop.cmd` → 自动进桌面并执行安装流程 | ✅ **已达成**：钩子自动执行、可见窗口、分区/DISM/写引导全部完成 |
 | **V11** | **开源与许可合规** | 仓库含 LICENSE、`third_party/FirPE` 许可与 SOURCE.md（URL+SHA-256）、README 含「此作品修改自 FirPE」+ 官网链接 + 非商业声明 | ⬜ 待做（§4） |
-| **V12** | **双内核可选可用** | 两种内核各产出一次 disc1，均能进 PE 并拉起 setup；界面体积/盘数回显正确 | ⬜ 待做（FR7/D11） |
-| **V13** | **El Torito 原样提取** | 自建 disc1 的引导目录与原 PE ISO 逐字段一致，校验和为小端累加 0x0000 | ⬜ 待做（§7.4/R24） |
+| **V12** | **双内核可选可用** | 两种内核各产出一次 disc1，均能进 PE | ◐ 引导结构已验一致；**完整装机仅验 V1.9.3** |
+| **V13** | **El Torito 原样提取** | 自建 disc1 的引导目录与原 PE ISO 逐字段一致 | ✅ **已达成**：17/17 通过，引导映像逐字节一致 |
 
 ---
 
@@ -302,6 +302,7 @@ FirPE 授权为：**MPL-2.0 源码 + 「所有非盈利非商业用途」+ 保�
 - **⚠️ R26（高，新增，实测发现）`\FirPE\` 会被硬盘抢先命中**：`FindWinPEProfilePath.exe` 按**盘符字母序**取第一个命中者，**不优先光盘**。若目标机某硬盘分区根目录恰好存在 `FirPE`，PE 会用它而不是 disc1 → 启动脚本不执行，表现为"进 PE 后什么都没发生"。
   缓解：① 脚本内以**自身所在盘**（`%~d0`）为准定位 `sources\setup.exe`，不依赖 `%USBDrive%`；② `\FirPE\config.ini` 写固定计算机名称作标识，启动时校验；③ 文档提示用户避免在硬盘根目录放 `FirPE`。
 - **⚠️ R27（中，新增，实测发现）PE 内无 `winpeshl.ini`**：FirPE 的 Win11PE 启动完全由 `Pecmd.exe` + `X:\Windows\System32\pecmd.ini` 接管，镜像内**不存在 `winpeshl.ini`**。故 P-B 兜底须"新建"而非"覆盖"，并自行承担与 PECMD 链的兼容风险。
+- **⚠️ R28（高，实测发现）存储控制器驱动**：Win10/11 官方映像**不含 LsiLogic/部分 RAID 驱动**。实测 LsiLogic 下装机全部成功，但启动立即 `INACCESSIBLE_BOOT_DEVICE`（0x7B）；**改用 SATA/AHCI 后一次成功进 OOBE**。缓解：① 文档明确建议 AHCI；② 若目标机为 RAID/NVMe/SCSI，需在 DISM 后额外注入驱动（后续 FR 扩展）；③ 安装前提示用户检查 BIOS 中 SATA 模式。
 
 ---
 

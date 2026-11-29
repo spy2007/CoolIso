@@ -49,7 +49,7 @@ public sealed class Iso9660Writer
 
     /// <summary>是否写入了 El Torito 引导记录卷描述符（设置任一引导映像即为 true）。</summary>
     private bool HasBootDescriptor =>
-        BiosBootImagePath is not null || EfiBootImagePath is not null;
+        HasRawBoot || BiosBootImagePath is not null || EfiBootImagePath is not null;
 
     // ── 引导（El Torito）──
     /// <summary>BIOS 引导映像的 ISO 内路径，如 "boot/etfsboot.com"；null 表示不可引导。</summary>
@@ -445,19 +445,42 @@ public sealed class Iso9660Writer
         return sb.ToString();
     }
 
+    /// <summary>
+    /// 生成 ISO9660 主卷用的标识符（Level 2）。
+    ///
+    /// 为什么不沿用 Level 1 的 8.3：实测 FirPE 的 ISO 采用 **Level 2**，
+    /// 目录内有 MEMTEST.EXE（11 字符）、SETUPLDR.BIN（12 字符）这类长名，
+    /// 而 FirPE 的钩子文件名 afterDesktop.cmd 更是 16 字符。
+    /// 若按 8.3 截断，afterDesktop.cmd 会变成 AFTERDES.CMD，
+    /// FirPE 的 `%ProfileRoot%\Hooks\%~nx0` 查找必然落空，钩子永不执行。
+    ///
+    /// ECMA-119 允许 Level 2 单名最长 30 个字符 + "." + 扩展；这里取 31 作上限。
+    /// </summary>
     private static string MakeLevel1Name(string name, bool isDir)
     {
         var baseName = name;
         var ext = "";
         int dot = name.LastIndexOf('.');
-        if (!isDir && dot > 0 && dot > name.Length - 5)
+        // 仅当 "." 不在首位且后面还有内容时，才拆成 基名 + 扩展名
+        if (dot > 0 && dot < name.Length - 1)
         {
             baseName = name[..dot];
             ext = name[(dot + 1)..];
         }
-        baseName = Sanitize(baseName, 8);
-        ext = Sanitize(ext, 3);
-        var result = isDir ? baseName : (ext.Length > 0 ? baseName + "." + ext : baseName);
+
+        baseName = Sanitize(baseName, 30);
+        if (!isDir)
+        {
+            // 扩展名同样保留原样（不强制 3 位），但整体不超过 31
+            ext = Sanitize(ext, 30);
+        }
+        else
+        {
+            ext = "";
+        }
+
+        var result = (ext.Length > 0) ? baseName + "." + ext : baseName;
+        if (result.Length > 31) result = result[..31];
         return result.Length == 0 ? "_" : result.ToUpperInvariant();
     }
 
@@ -467,8 +490,11 @@ public sealed class Iso9660Writer
         foreach (var ch in s)
         {
             if (sb.Length >= max) break;
-            // Level 1 允许 A-Z 0-9 _
-            sb.Append(ch is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '_' ? ch : '_');
+            // ECMA-119 d-characters：A-Z 0-9 _ ；另外保留 - 与 .
+            // 实测 FirPE 的 ISO 里存在 BOOT\ZH-CN 这类带连字符的目录名，
+            // 若替换成下划线（ZH_CN），bootmgr 按原路径将找不到资源。
+            sb.Append(ch is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9'
+                      or '_' or '-' or '.' ? ch : '_');
         }
         return sb.ToString();
     }
@@ -541,7 +567,7 @@ public sealed class Iso9660Writer
         {
             DirEntryKind.Self or DirEntryKind.Parent => 1,
             _ => isoMode
-                ? entry.Node!.IsDir ? entry.Node.IsoName.Length : entry.Node.IsoName.Length + 2  // + ";1"
+                ? entry.Node!.IsDir ? entry.Node.IsoName.Length : entry.Node.IsoName.Length
                 : entry.Node!.JolietName.Length * 2,
         };
         int len = 33 + idLen;
@@ -579,7 +605,7 @@ public sealed class Iso9660Writer
         else
         {
             id = isoMode
-                ? Encoding.ASCII.GetBytes(target.IsDir ? target.IsoName : target.IsoName + ";1")
+                ? Encoding.ASCII.GetBytes(target.IsoName)
                 : Encoding.BigEndianUnicode.GetBytes(target.JolietName);
         }
 
