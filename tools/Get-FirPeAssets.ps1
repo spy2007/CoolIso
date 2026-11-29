@@ -77,10 +77,13 @@ foreach ($line in (Get-Content -LiteralPath $sourceMd -Encoding UTF8)) {
     if ($line -match '^\s*\|(?<k>[^|]+)\|(?<v>[^|]+)\|\s*$') {
         $k = $Matches['k'].Trim()
         $v = $Matches['v'].Trim()
-        if ($k -eq '' -or $k -match '^-+$' -or $k -eq '字段') { continue }
-        # 去掉反引号与粗体标记
-        $v = $v -replace '`', '' -replace '\*\*', ''
+        # 键与值都要去掉反引号与粗体标记 —— 键名常写成 **SHA-256**，
+        # 若只清理值，键会残留星号，后续按 'SHA-256' 取值将永远落空。
+        $k = ($k -replace '`', '') -replace '\*', ''
+        $v = ($v -replace '`', '') -replace '\*', ''
+        $k = $k.Trim()
         $v = $v.Trim()
+        if ($k -eq '' -or $k -match '^-+$' -or $k -eq '字段') { continue }
         if (-not $current.Fields.Contains($k)) {
             $current.Fields[$k] = $v
         }

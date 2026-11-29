@@ -179,8 +179,11 @@ FirPE 授权为：**MPL-2.0 源码 + 「所有非盈利非商业用途」+ 保�
 
 ### 7.4 ISO 组装与引导映像（关键新风险）
 
-> **v1.0 的结论不可沿用。** v1.0 §R3 证明过：官方 Windows ISO 的隐藏引导映像与卷内 `boot\etfsboot.com`、`efisys_noprompt.bin` **逐字节相同**，故可直接引用可见文件。
-> **FirPE 用 GRUB4 引导链，其 El Torito 引导映像未必存在对应的可见文件**（多为 `boot\grub\` 下的 stage2/eltorito 映像，甚至仅存在于引导目录区）。
+> **v1.0 的结论不可沿用——本项已实证（2026-11-29）。**
+> v1.0 §R3 证明过:官方 Windows ISO 的隐藏引导映像与卷内 `boot\etfsboot.com`、`efisys_noprompt.bin` **逐字节相同**,故可直接引用可见文件。
+> **但 FirPE 不成立**:实测 FirPE V1.9.3 / V2.1.1 两个 ISO 的根目录**均不存在** `BOOT\ETFSBOOT.COM` 与 `EFI\MICROSOFT\BOOT\EFISYS.BIN`;
+> 而其 El Torito BIOS 引导映像哈希 `F425E135…E8A6D932` 与**官方 Win10 ISO 的引导映像逐字节相同**(即均为微软 `bootmgr` 引导扇区),EFI 项 `9E4E2C4F…E5C57BA2` 亦然。
+> **结论:引导映像只存在于引导目录区,没有同名可见文件可引用。必须原样提取。**
 
 **因此 disc1 组装采取"读引导目录、原样复制"策略：**
 1. 解析 FirPE 原 ISO 的 **El Torito 引导目录**（Validation Entry / Initial Entry / Section Entry），取得每个引导映像的 **LBA + 扇区数 + platform（0x00/0xEF）+ 校验特性**；
@@ -262,7 +265,7 @@ FirPE 授权为：**MPL-2.0 源码 + 「所有非盈利非商业用途」+ 保�
 | V7 | DISM 环节正确性 | 真镜像导出 + 拆分 + 复核 | ✅ v1.0 |
 | V8 | 组装 + Windows 真实挂载 | disc1 由 Windows 挂载按名读取、哈希一致 | ◐ **须按 PE 版 disc1 重做** |
 | V9 | ~~官方 boot.wim 注入 winpeshl.ini~~ | — | ⛔ **作废**（改由 V10 覆盖） |
-| **V10** | **PE 启动脚本注入** | 注入 `afterDesktop.cmd` → 开机自动进桌面并拉起 `sources\setup.exe`；**盘符探测正确** | ⬜ 待做（B3/R18） |
+| **V10** | **PE 启动脚本注入** | 注入 `afterDesktop.cmd` → 开机自动进桌面并拉起 `sources\setup.exe`；**盘符探测正确** | ◐ **目录发现机制已实测通过**（`FindWinPEProfilePath` 能命中 CDFS 光盘根 `FirPE`），脚本执行与拉起 setup 待真机/VM 验证。见 [M1 报告](third_party/FirPE/M1-VERIFICATION.md) |
 | **V11** | **开源与许可合规** | 仓库含 LICENSE、`third_party/FirPE` 许可与 SOURCE.md（URL+SHA-256）、README 含「此作品修改自 FirPE」+ 官网链接 + 非商业声明 | ⬜ 待做（§4） |
 | **V12** | **双内核可选可用** | 两种内核各产出一次 disc1，均能进 PE 并拉起 setup；界面体积/盘数回显正确 | ⬜ 待做（FR7/D11） |
 | **V13** | **El Torito 原样提取** | 自建 disc1 的引导目录与原 PE ISO 逐字段一致，校验和为小端累加 0x0000 | ⬜ 待做（§7.4/R24） |
@@ -281,21 +284,28 @@ FirPE 授权为：**MPL-2.0 源码 + 「所有非盈利非商业用途」+ 保�
 **FirPE 路线**
 - **R15（已消解，历史）**：El Torito 校验和大小端错误 —— 结论继续作为**回归断言**保留（§7.4 步骤 3）。
 - **R17（已关闭）**：~~许可不可行~~ → 项目定位免费非商业开源，落在 FirPE 授权内；义务见 §4.1。
-- **R18（高，**唯一开工前置**）**：`\FirPE\Hooks\afterDesktop.cmd` 是否在**光盘根目录**生效（官方示例面向 U 盘 `U盘:\FirPE`）需实测；不生效则走 P-B，且须避开 PECMD 冲突。
+- **R18（✅ 已解除，2026-11-29 实测）**：`\FirPE\` 在**光盘根目录**完全可用。实测链路：`pecmd.ini` → `WinPE_Hook afterDesktop` → `X:\Windows\hooks\afterDesktop.cmd` → 末尾 `if exist "%CustomHooks%\%~nx0" call ...`；其中 `ProfileRoot` 由 **`FindWinPEProfilePath.exe FirPE`** 动态搜索，实测**能识别 CDFS 光盘根目录**并返回 `E:\FirPE`。**P-A 方案（接口目录放光盘根）机制成立，无需改 PE 二进制。**
+  实测附注（重要）：
+  1. 该程序**只认各盘根目录**，不递归（`Y:\sub\FirPE` 返回空；`Y:\FirPE` 返回 `Y:\FirPE`）。
+  2. 多个盘都有 `FirPE` 时**按盘符字母序取首个**，不优先光盘 → 见 R26。
+  3. 钩子脚本会写 `X:\Users\Log.txt`（阶段启动/结束两条），可作排错锚点。
 - **R19（中）体积基线漂移**：双内核体积不同且随版本变化；内核越大 → 单盘分卷越小、盘数越多。须锁定版本并精确计量。
 - **R20（中）引导链脆弱性**：FirPE BIOS 依赖 GRUB4（`boot/grub/`）、UEFI 依赖 `EFI/Microsoft/Boot/BCD`；注入只可"加脚本"，**不得删链/精简文件**。
 - **R21（低）盘符不确定性**：PE 下光驱盘符不固定，脚本必须动态探测。
 - **R22（中）第三方再分发**：兜底工具随包分发须审查许可；开源发布优先改为"可选外部依赖"。
 - **R23（中）Secure Boot 证书时效**：`UEFI CA_2011` 2026-06 过期；ISO 形态能否提供双证书链未验证。
-- **⚠️ R24（高，新增）引导映像不可"同名替代"**：FirPE 的 El Torito 引导映像很可能无对应可见文件；若误用 v1.0 的"可见文件即引导映像"结论，会得到**静默不可引导**的 ISO（症状：固件完全不读盘）。必须走 §7.4 的原样提取 + 逐字段校验。
+- **⚠️ R24（高，新增，已实证）引导映像不可"同名替代"**：FirPE ISO 根目录**不存在 `BOOT\ETFSBOOT.COM` 与 `EFI\MICROSOFT\BOOT\EFISYS.BIN`**，而其 El Torito BIOS 映像哈希与官方 Win10 ISO **逐字节相同**（`F425E135…E8A6D932`）。若沿用 v1.0 的"可见文件即引导映像"结论，会得到**静默不可引导**的 ISO。必须走 §7.4 的原样提取 + 逐字段校验。
 - **⚠️ R25（中，新增）供应链**：FirPE 官网警示存在假冒站点投放病毒。必须固定来源 URL、记录 SHA-256、README 标注唯一官网；下载与内置均需校验。
+- **⚠️ R26（高，新增，实测发现）`\FirPE\` 会被硬盘抢先命中**：`FindWinPEProfilePath.exe` 按**盘符字母序**取第一个命中者，**不优先光盘**。若目标机某硬盘分区根目录恰好存在 `FirPE`，PE 会用它而不是 disc1 → 启动脚本不执行，表现为"进 PE 后什么都没发生"。
+  缓解：① 脚本内以**自身所在盘**（`%~d0`）为准定位 `sources\setup.exe`，不依赖 `%USBDrive%`；② `\FirPE\config.ini` 写固定计算机名称作标识，启动时校验；③ 文档提示用户避免在硬盘根目录放 `FirPE`。
+- **⚠️ R27（中，新增，实测发现）PE 内无 `winpeshl.ini`**：FirPE 的 Win11PE 启动完全由 `Pecmd.exe` + `X:\Windows\System32\pecmd.ini` 接管，镜像内**不存在 `winpeshl.ini`**。故 P-B 兜底须"新建"而非"覆盖"，并自行承担与 PECMD 链的兼容风险。
 
 ---
 
 ## 14. 里程碑与剩余工作（按依赖顺序）
 
 1. **M0 合规骨架**：建仓库、LICENSE（MPL-2.0）、`third_party/FirPE/{LICENSE,SOURCE.md}`、README（署名 + 非商业 + 免责），登记 PE 校验值（V11/D16）。
-2. **M1 引导可行性**（原 B3）：取两个内核的 FirPE ISO，实测 P-A 接口目录在光盘根是否生效 → 决定 P-A/P-B（R18）。
+2. **M1 引导可行性（原 B3）—— ✅ 已完成（2026-11-29）**：实测 `FindWinPEProfilePath.exe` 能命中 **CDFS 光盘根目录**的 `FirPE`；确认 P-A 成立、P-B 不必启用。详见 [third_party/FirPE/M1-VERIFICATION.md](third_party/FirPE/M1-VERIFICATION.md)。
 3. **M2 引导映像提取**：实现 El Torito 原样读取与重建，逐字段对齐 + 校验和回归（V13/R24）。
 4. **M3 disc1 组装换基底**：`PeProfileResolver` + `PeIntegrator` + `DiscBuilder` 改造，回归 V6/V8（V2/V12）。
 5. **M4 V1 里程碑验证**：2-disc 样盘实测换盘行为，回写 D2/D3（V1）。
