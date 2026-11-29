@@ -1,0 +1,30 @@
+# ---------- 构建产物 ----------
+bin/
+obj/
+*.user
+*.suo
+.vs/
+publish/
+
+# ---------- PE / 镜像二进制：绝不进仓库（PDR v3.0 §4.4）----------
+assets/
+*.iso
+*.wim
+*.esd
+*.swm
+*.gho
+
+# ---------- 本地临时 ----------
+tmp/
+temp/
+*.log
+
+# ---------- v1.0 遗留诊断件（PDR §14 待清理）----------
+.e2e-letter
+.e2e-src-path
+e2e-diag.ps1
+
+# ---------- 操作系统 ----------
+Thumbs.db
+desktop.ini
+.DS_Store

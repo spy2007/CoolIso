@@ -1,0 +1,45 @@
+# 统一换行：仓库内一律存 LF，检出到 Windows 时转 CRLF
+* text=auto eol=lf
+
+# ---------- 明确按文本处理 ----------
+*.md      text eol=lf
+*.txt     text eol=lf
+*.json    text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.cs      text eol=lf
+*.csproj  text eol=lf
+*.sln     text eol=lf
+*.xaml    text eol=lf
+.gitignore  text eol=lf
+.gitattributes text eol=lf
+LICENSE   text eol=lf
+NOTICE    text eol=lf
+
+# ---------- PowerShell 脚本必须带 UTF-8 BOM ----------
+# Windows PowerShell 5.1 会按 ANSI/GBK 解析无 BOM 的 .ps1，
+# 导致脚本内中文注释与字符串变成乱码、进而报出假的语法错误。
+# 这些文件固定为「带 BOM 的 UTF-8」，并设为 -text 让 Git 逐字节保存，
+# 既不做换行转换也不做编码转换，确保 BOM 与中文不被破坏。
+*.ps1     -text
+*.psm1    -text
+
+# ---------- 批处理 / 注入脚本：GBK ----------
+# FirPE 生命周期钩子要求脚本为 GBK/ANSI 编码（见 PDR v3.0 FR6）。
+# 若将来在仓库内保存 .cmd/.bat 模板，请显式指定编码后再纳入本文件。
+
+# ---------- 二进制：不做任何转换 ----------
+*.iso     binary
+*.wim     binary
+*.esd     binary
+*.swm     binary
+*.bin     binary
+*.png     binary
+*.jpg     binary
+*.ico     binary
+*.exe     binary
+*.dll     binary
+
+# ---------- 语言统计：文档不计入代码行 ----------
+*.md      linguist-documentation
+third_party/** linguist-vendored
