@@ -44,7 +44,8 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
-        if (args.Length < 2)
+        // 只需要输出目录一个参数；--index / --single 都是可选开关。
+        if (args.Length < 1)
         {
             Console.Error.WriteLine("用法: HookGen <输出目录> [--index N] [--single]");
             Console.Error.WriteLine("  生成 <输出目录>\\FirPE\\Hooks\\afterDesktop.cmd 与 config.ini");
