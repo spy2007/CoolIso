@@ -261,8 +261,8 @@ FirPE 授权为：**MPL-2.0 源码 + 「所有非盈利非商业用途」+ 保�
 |---|---|---|---|
 | V1 | ~~经典 setup 跨盘换盘行为~~ | - | ⛔ **作废**：D2 已降级，不再依赖该行为（见 [DESIGN-CORRECTION](third_party/FirPE/DESIGN-CORRECTION.md)） |
 | V2 | 拆分产物体积 | 每张 ISO ≤ x 且每个 swm ≤ 4.00 GiB；**双内核各回归一次** | ◐ v1.0 @2.0GiB 已过；换内核对须重测 |
-| V3 | disc1 可引导 | **BIOS 与 UEFI 两种方式均能进 FirPE 并自动拉起安装** | ✅ **BIOS 已通过**（VMware + Win10 进 OOBE）；UEFI 待测（本机 VMware UEFI+IDE 限制，见 R16） |
-| V4 | 端到端安装 | VM 完成 Win10 与 Win11 各一次全新安装至桌面 | ◐ **Win10 已到 OOBE**（BIOS/SATA）；Win11 待做 |
+| V3 | disc1 可引导 | BIOS 与 UEFI 两种方式均能进 FirPE | ✅ **BIOS 双平台通过**（VMware + Hyper-V 均到 OOBE）。⚠️ UEFI 未能实测：本机 Hyper-V Gen2 连微软原版 ISO 都报 `boot loader failed`，属环境限制（见 R29） |
+| V4 | 端到端安装 | VM 完成 Win10 与 Win11 各一次全新安装至桌面 | ◐ **Win10 已到 OOBE，两平台各一次**（VMware BIOS / Hyper-V Gen1）；Win11 待做 |
 | V5 | 三步主流程 | ≤3 次关键点击；文案与界面设计一致 | ◐ 代码就绪，未人工验收 |
 | V6 | 自研写入器正确性 | 单测 + 大目录回归 + 真实组装 | ✅ v1.0（73/1620/83 全过） |
 | V7 | DISM 环节正确性 | 真镜像导出 + 拆分 + 复核 | ✅ v1.0 |
@@ -303,6 +303,7 @@ FirPE 授权为：**MPL-2.0 源码 + 「所有非盈利非商业用途」+ 保�
   缓解：① 脚本内以**自身所在盘**（`%~d0`）为准定位 `sources\setup.exe`，不依赖 `%USBDrive%`；② `\FirPE\config.ini` 写固定计算机名称作标识，启动时校验；③ 文档提示用户避免在硬盘根目录放 `FirPE`。
 - **⚠️ R27（中，新增，实测发现）PE 内无 `winpeshl.ini`**：FirPE 的 Win11PE 启动完全由 `Pecmd.exe` + `X:\Windows\System32\pecmd.ini` 接管，镜像内**不存在 `winpeshl.ini`**。故 P-B 兜底须"新建"而非"覆盖"，并自行承担与 PECMD 链的兼容风险。
 - **⚠️ R28（高，实测发现）存储控制器驱动**：Win10/11 官方映像**不含 LsiLogic/部分 RAID 驱动**。实测 LsiLogic 下装机全部成功，但启动立即 `INACCESSIBLE_BOOT_DEVICE`（0x7B）；**改用 SATA/AHCI 后一次成功进 OOBE**。缓解：① 文档明确建议 AHCI；② 若目标机为 RAID/NVMe/SCSI，需在 DISM 后额外注入驱动（后续 FR 扩展）；③ 安装前提示用户检查 BIOS 中 SATA 模式。
+- **⚠️ R29（环境限制，非产品缺陷）本机 Hyper-V Gen2 无法引导任何 ISO**：实测 Gen2(UEFI) 下，**微软官方 Win10 原版 ISO** 同样报 `Microsoft Hyper-V UEFI - The boot loader failed`，而 Gen1(BIOS) 同一个 ISO 可正常启动进入安装程序。故本机无法验证 UEFI 路径；UEFI 代码分支（GPT+ESP+bcdboot /f UEFI）已实现并通过自检（`winload UEFI OK`），但**未经真机验证**。需在真机或其他虚拟化平台（QEMU+OVMF）复核。
 
 ---
 
