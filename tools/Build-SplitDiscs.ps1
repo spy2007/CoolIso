@@ -205,9 +205,31 @@ try {
         #     **不会**提示换盘。所以需要先把各盘分卷收到硬盘，再 /InstallFrom。
         #     该脚本用 Shift+F10 打开的命令行里运行。
         if ($discNo -eq 1) {
-            $helperSrc = Join-Path $here '收集分卷_GBK.cmd'
-            if (Test-Path -LiteralPath $helperSrc) {
-                Copy-Item -LiteralPath $helperSrc -Destination (Join-Path $staging '收集分卷.cmd') -Force
+            $template = Join-Path $here '收集分卷_GBK.cmd'
+            if (Test-Path -LiteralPath $template) {
+                # 从 install.swm 头读出期望的分卷总数，注入脚本，
+                # 让收集时能精确判断"是否已收齐"，而不是只看编号连续。
+                # WIM 头结构：0x28 = PartNumber(2B)，0x2A = TotalParts(2B)
+                $totalParts = 0
+                try {
+                    $fh = [System.IO.File]::OpenRead($swms[0].FullName)
+                    try {
+                        $hdr = New-Object byte[] 48
+                        $fh.Read($hdr, 0, 48) | Out-Null
+                        $totalParts = [BitConverter]::ToUInt16($hdr, 0x2A)
+                    } finally { $fh.Dispose() }
+                } catch { $totalParts = 0 }
+
+                $gbk = [System.Text.Encoding]::GetEncoding(936)
+                $body = [System.IO.File]::ReadAllText($template, $gbk)
+                if ($totalParts -ge 1 -and $totalParts -le 9) {
+                    $body = $body.Replace('__TOTAL_PARTS__', "$totalParts")
+                    Write-Host ("    收集脚本：注入总卷数 {0}" -f $totalParts)
+                } else {
+                    $body = $body.Replace('__TOTAL_PARTS__', 'SCAN')
+                    Write-Host ("    [警告] 分卷数 {0} 超出脚本单数字支持范围，退化为编号连续判断" -f $totalParts) -ForegroundColor Yellow
+                }
+                [System.IO.File]::WriteAllText((Join-Path $staging '收集分卷.cmd'), $body, $gbk)
                 Write-Host '    已加入「收集分卷.cmd」（准备阶段收集各盘分卷用）'
             } else {
                 Write-Host '    [警告] 缺少 收集分卷_GBK.cmd，跳过' -ForegroundColor Yellow
