@@ -120,11 +120,22 @@ IMAPI2 的 `UdfRevision` 必须设为 `0x102`。
 | 校验和 | `0x0000` ✅ |
 | UDF 识别 | `BEA01 / NSR02 / TEA01` ✅ |
 
-### 4.5 实测引导
+### 4.5 实测引导（**双固件均已通过**）
 
-VMware Workstation（BIOS + SATA 光驱）加载 `disc1.iso`，进入：
+| 平台 | 固件 | 结果 |
+|---|---|---|
+| VMware Workstation 17.5.2 | BIOS (Legacy) | ✅ 进入 Windows 安装程序语言页 |
+| **QEMU 11.1 + OVMF (edk2-x86_64)** | **纯 UEFI** | ✅ **进入 Windows 安装程序语言页** |
 
-> **Windows 安装程序** — 要安装的语言：中文（中国）/ 输入语言和其他首选项 / **下一步**
+OVMF 串口日志（成功特征）：
+```
+BdsDxe: loading Boot0001 "UEFI QEMU DVD-ROM QM00005 "
+BdsDxe: starting Boot0001 "UEFI QEMU DVD-ROM QM00005 "
+```
+> 失败时会显示 `failed to load ... : Not Found`，即找不到 EFI 引导器。
+
+**同一份 `disc1.iso` 在 BIOS 与 UEFI 下均可引导**，说明 El Torito 双引导项 +
+UDF 1.02 的组合是正确的。
 
 ## 5. 已踩的坑（全部记录）
 
@@ -141,10 +152,13 @@ VMware Workstation（BIOS + SATA 光驱）加载 `disc1.iso`，进入：
 
 ## 6. 遗留与后续
 
-- [ ] **多盘换盘实测**：本 demo 是「两盘分卷」，但未用两片真实光盘跑完整个换盘安装。
-      需验证微软 setup 在 `install.swm` 用完后是否提示插入 disc2。
-- [ ] **UEFI 实测**：结构已具备 EFI 引导项 + UDF 1.02，但尚未在 UEFI 固件下实测
-      （本机 VMware UEFI 读不到光驱介质、Hyper-V Gen2 无法引导任何 ISO，均属环境限制）。
+- [x] ~~**换盘行为**~~ —— **已由微软官方文档确认**：Win10/11 的 setup **不会**提示换盘，
+      因为「所有 .swm 必须在同一文件夹」。已按官方推荐做法在 disc1 内置 `收集分卷.cmd`：
+      先收集各盘分卷到硬盘，再 `setup /InstallFrom`。
+      参考：[Microsoft Learn](https://learn.microsoft.com/windows-hardware/manufacture/desktop/split-a-windows-image--wim--file-to-span-across-multiple-dvds)
+- [x] ~~**UEFI 实测**~~ —— **已完成**：QEMU 11.1 + OVMF（纯 UEFI）实测进入 Windows 安装程序。
+      注：本机 VMware 的 UEFI 读不到虚拟光驱介质、Hyper-V Gen2 无法引导任何 ISO
+      （连微软官方 ISO 都失败），故改用 QEMU+OVMF 才完成验证。
 - [ ] **Win11 验证**：仅验了 Win10 22H2。
 - [ ] **FirPE 相关资产可清理**：新路线不再需要 FirPE、`HookGen`、`third_party/FirPE` 的
       许可合规文档，可评估移除。
