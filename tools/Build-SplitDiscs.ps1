@@ -1,0 +1,229 @@
+﻿# 按用户指定的 6 步流程，把官方 Windows ISO 拆成多张可引导盘（UEFI 兼容）
+#
+# 流程：
+#   1. 挂载/解压官方 ISO 到工作目录 A
+#   2. DISM /Split-Image 拆分 sources\install.wim -> install.swm, install2.swm, ...
+#   3. 每张盘用**源 ISO 的 El Torito 引导映像**（BIOS 用 boot\etfsboot.com）
+#   4. 复制 A 内除 install.wim 外的全部文件到每个暂存目录
+#   5. install.swm -> disc1\sources\，install2.swm -> disc2\sources\，依此类推
+#   6. IMAPI2 生成 UDF ISO（UEFI 必需），输出到用户目录
+#
+# 为什么必须 UDF：
+#   官方 ISO 是 ISO9660 + UDF 双文件系统。实测其 ISO9660 主卷里**没有 EFI 目录**
+#   （EFI 只存在于 UDF 树）。UEFI 固件（OVMF/VMware EFI/Hyper-V Gen2）优先从 UDF
+#   读 \EFI\BOOT\BOOTX64.EFI。只有 ISO9660 的盘会报 "boot loader failed / Not Found"。
+#
+# 用法：
+#   .\Build-SplitDiscs.ps1 -SourceIso <官方ISO> -OutputDir <输出目录> [-DiscSizeGiB 4.38]
+
+param(
+    [Parameter(Mandatory = $true)][string]$SourceIso,
+    [Parameter(Mandatory = $true)][string]$OutputDir,
+    [double]$DiscSizeGiB = 4.38,
+    [long]$FileSizeMiB = 0,
+    [string]$WorkDir,
+    [switch]$KeepWork
+)
+
+$ErrorActionPreference = 'Stop'
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+
+function Step($n, $msg) {
+    Write-Host ""
+    Write-Host "=== [$n] $msg ===" -ForegroundColor Cyan
+}
+
+$SourceIso = (Resolve-Path -LiteralPath $SourceIso).Path
+if (-not (Test-Path -LiteralPath $OutputDir)) { New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null }
+$OutputDir = (Resolve-Path -LiteralPath $OutputDir).Path
+
+if (-not $WorkDir) { $WorkDir = Join-Path $OutputDir '_work' }
+New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+$WorkDir = (Resolve-Path -LiteralPath $WorkDir).Path
+
+Write-Host "=== 官方引导环境分卷分盘（UDF） ==="
+Write-Host "  源 ISO   : $SourceIso"
+Write-Host "  输出目录 : $OutputDir"
+Write-Host "  工作目录 : $WorkDir"
+Write-Host "  单盘上限 : $DiscSizeGiB GiB"
+
+# ───────────────────────── 1. 挂载源 ISO ─────────────────────────
+Step 1 "挂载源 ISO"
+$iso = $null
+try {
+    # Mount-DiskImage 必须在当前进程完成（子进程会被沙箱拒绝）
+    Dismount-DiskImage -ImagePath $SourceIso -ErrorAction SilentlyContinue
+    $iso = Mount-DiskImage -ImagePath $SourceIso -PassThru
+    Start-Sleep -Seconds 3
+    $vol = $iso | Get-Volume
+    $drive = $vol.DriveLetter
+    if (-not $drive) { throw "挂载后未获得盘符" }
+    $srcRoot = "${drive}:\"
+    Write-Host "  挂载为 ${drive}:  ($($vol.FileSystem))"
+
+    # ───────────────────────── 2. 拆分 install.wim ─────────────────────────
+    Step 2 "拆分 sources\install.wim"
+
+    $wimPath = $null
+    foreach ($n in @('install.wim', 'install.esd')) {
+        $p = Join-Path $srcRoot "sources\$n"
+        if (Test-Path -LiteralPath $p) { $wimPath = $p; break }
+    }
+    if (-not $wimPath) { throw "源 ISO 内未找到 sources\install.wim 或 install.esd" }
+    Write-Host "  找到: $wimPath"
+
+    # 计算引导环境体积（除 install.wim 外）
+    $envBytes = 0L
+    Get-ChildItem -LiteralPath $srcRoot -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+        if ($_.FullName -ne $wimPath) { $envBytes += $_.Length }
+    }
+    Write-Host ("  引导环境（除 install.wim）: {0:N1} MiB" -f ($envBytes / 1MB))
+
+    # 分卷大小
+    if ($FileSizeMiB -le 0) {
+        $discBytes = [long]($DiscSizeGiB * 1GB)
+        $overhead = 8MB
+        $budget = $discBytes - $envBytes - $overhead
+        $FileSizeMiB = [long][Math]::Floor($budget / 1MB)
+        if ($FileSizeMiB -gt 4095) { $FileSizeMiB = 4095 }   # ISO9660 单文件 4GiB 上限
+        Write-Host ("  自动分卷: {0} MiB（盘 {1} GiB − 环境 {2:N0} MiB − 开销 8 MiB）" -f $FileSizeMiB, $DiscSizeGiB, ($envBytes/1MB))
+    }
+    if ($FileSizeMiB -gt 4095) { $FileSizeMiB = 4095 }
+    if ($FileSizeMiB -lt 100) { throw "分卷大小过小（$FileSizeMiB MiB），请增大 -DiscSizeGiB" }
+
+    $swmDir = Join-Path $WorkDir 'swm'
+    New-Item -ItemType Directory -Force -Path $swmDir | Out-Null
+    Get-ChildItem $swmDir -Filter '*.swm' -ErrorAction SilentlyContinue | Remove-Item -Force
+
+    # 若源为 esd，先导出为 wim（DISM 不能直接拆分 esd）
+    $splitSource = $wimPath
+    if ($wimPath -like '*.esd') {
+        Write-Host "  源为 install.esd，先导出为 wim ..."
+        $splitSource = Join-Path $WorkDir 'install.wim'
+        $scratch = Join-Path $WorkDir 'dism'
+        New-Item -ItemType Directory -Force -Path $scratch | Out-Null
+        & "$env:SystemRoot\System32\Dism.exe" /Export-Image "/SourceImageFile:$wimPath" /SourceIndex:1 `
+            "/DestinationImageFile:$splitSource" /Compress:max "/ScratchDir:$scratch" 2>&1 |
+            Select-String -Pattern 'Error|错误|completed|成功|%' | ForEach-Object { "    $($_.Line.Trim())" }
+        if (-not (Test-Path $splitSource)) { throw "ESD 导出失败" }
+    }
+
+    Write-Host "  拆分中（每卷 $FileSizeMiB MiB）..."
+    $scratch2 = Join-Path $WorkDir 'dism'
+    New-Item -ItemType Directory -Force -Path $scratch2 | Out-Null
+    # 注意：DISM 参数必须用数组逐个传递。拼成单个字符串时引号会被 PowerShell 吞掉，
+    # 导致 Error 87「参数错误」（R8 的同类坑）。
+    $swmFirst = Join-Path $swmDir 'install.swm'
+    $dismArgs = @(
+        '/Split-Image'
+        "/ImageFile:$splitSource"
+        "/SWMFile:$swmFirst"
+        "/FileSize:$FileSizeMiB"
+        "/ScratchDir:$scratch2"
+    )
+    & "$env:SystemRoot\System32\Dism.exe" @dismArgs 2>&1 |
+        Select-String -Pattern 'Error|错误|completed|成功|%' | ForEach-Object { "    $($_.Line.Trim())" }
+
+    $swms = Get-ChildItem $swmDir -Filter 'install*.swm' | Sort-Object {
+        $n = $_.BaseName -replace '^install', ''
+        if ($n -eq '') { 1 } else { [int]$n }
+    }
+    if ($swms.Count -eq 0) { throw "DISM 未产出任何分卷" }
+
+    Write-Host ("  产出 {0} 个分卷:" -f $swms.Count)
+    $swms | ForEach-Object { Write-Host ("    {0,-16} {1,8:N1} MiB" -f $_.Name, ($_.Length / 1MB)) }
+
+    # 核算
+    Step 3 "体积核算"
+    $discLimit = [long]($DiscSizeGiB * 1GB)
+    $overflow = $false
+    for ($i = 0; $i -lt $swms.Count; $i++) {
+        $t = $envBytes + $swms[$i].Length
+        $ok = if ($t -le $discLimit) { 'OK' } else { '超限' }
+        if ($t -gt $discLimit) { $overflow = $true }
+        Write-Host ("  disc{0}: 环境 {1,7:N1} + 卷 {2,7:N1} = {3,7:N1} MiB  [{4}]" -f `
+            ($i + 1), ($envBytes / 1MB), ($swms[$i].Length / 1MB), ($t / 1MB), $ok)
+    }
+    if ($overflow) { throw "有盘超过单盘上限，请增大 -DiscSizeGiB 或减小 -FileSizeMiB" }
+
+    # ───────────────────────── 3-6. 逐盘生成 ─────────────────────────
+    Step 4 "为每个分卷生成 UEFI 可引导 UDF ISO"
+
+    # 源 ISO 的 BIOS 引导映像 = boot\etfsboot.com（实测与 El Torito 记录逐字节相同）
+    $bootImg = Join-Path $srcRoot 'boot\etfsboot.com'
+    if (-not (Test-Path -LiteralPath $bootImg)) { throw "源 ISO 缺少 boot\etfsboot.com" }
+    Write-Host "  BIOS 引导映像: boot\etfsboot.com"
+
+    # EFI 引导映像：官方 ISO 用 efisys_noprompt.bin。它是一份 1.47 MB 的 FAT 镜像，
+    # El Torito 里只声明加载 1 个扇区，固件据此定位 UDF 中的 \EFI\BOOT\BOOTX64.EFI。
+    $efiBootImg = Join-Path $srcRoot 'efi\microsoft\boot\efisys_noprompt.bin'
+    if (-not (Test-Path -LiteralPath $efiBootImg)) {
+        $efiBootImg = Join-Path $srcRoot 'efi\microsoft\boot\efisys.bin'
+    }
+    if (-not (Test-Path -LiteralPath $efiBootImg)) { throw "源 ISO 缺少 EFI 引导映像" }
+    Write-Host "  EFI 引导映像: $($efiBootImg.Substring($srcRoot.Length))"
+
+    $udfScript = Join-Path $here 'Build-UdfDualBoot.ps1'
+    if (-not (Test-Path $udfScript)) { throw "缺少 $udfScript" }
+
+    for ($i = 0; $i -lt $swms.Count; $i++) {
+        $discNo = $i + 1
+        $staging = Join-Path $WorkDir "staging$discNo"
+        $outIso = Join-Path $OutputDir ("disc{0}.iso" -f $discNo)
+
+        Write-Host ""
+        Write-Host "  --- disc$discNo / $($swms.Count) -> $outIso ---" -ForegroundColor Yellow
+
+        # 清理暂存
+        if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
+        New-Item -ItemType Directory -Force -Path $staging | Out-Null
+
+        # 4. 复制除 install.wim 外的全部文件（保持目录结构）
+        Write-Host "    复制引导环境..."
+        $copied = 0
+        Get-ChildItem -LiteralPath $srcRoot -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+            if ($_.FullName -eq $wimPath) { return }
+            $rel = $_.FullName.Substring($srcRoot.Length)
+            # 排除任何 sources\install*.wim/esd/swm（避免带入原映像或旧分卷）
+            if ($rel -match '^sources\\install[^\\]*\.(wim|esd|swm)$') { return }
+            $dest = Join-Path $staging $rel
+            $destDir = Split-Path -Parent $dest
+            if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Force -Path $destDir | Out-Null }
+            Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
+            $copied++
+        }
+        Write-Host ("    已复制 {0} 个文件" -f $copied)
+
+        # 5. 放入本盘分卷
+        $volDest = Join-Path $staging 'sources'
+        if (-not (Test-Path -LiteralPath $volDest)) { New-Item -ItemType Directory -Force -Path $volDest | Out-Null }
+        Copy-Item -LiteralPath $swms[$i].FullName -Destination (Join-Path $volDest $swms[$i].Name) -Force
+        Write-Host ("    放入分卷: {0}" -f $swms[$i].Name)
+
+        # 6. IMAPI2 生成 UDF ISO
+        Write-Host "    生成 ISO（UDF）..."
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $udfScript `
+            -SourceDir $staging -OutputIso $outIso -BiosBootImage $bootImg `
+            -EfiBootImage $efiBootImg -VolumeName ("WIN_DISC{0}" -f $discNo) `
+            -UdfRevision 0x102 2>&1 |
+            ForEach-Object { "      $_" }
+
+        if (-not (Test-Path -LiteralPath $outIso)) { throw "disc$discNo 生成失败" }
+        Write-Host ("    完成: {0:N1} MiB" -f ((Get-Item -LiteralPath $outIso).Length / 1MB))
+
+        if (-not $KeepWork) { Remove-Item -Recurse -Force $staging -ErrorAction SilentlyContinue }
+    }
+}
+finally {
+    if ($iso) { Dismount-DiskImage -ImagePath $SourceIso -ErrorAction SilentlyContinue }
+}
+
+if (-not $KeepWork) {
+    Remove-Item -Recurse -Force (Join-Path $WorkDir 'staging*') -ErrorAction SilentlyContinue
+}
+
+Step 5 "完成"
+Get-ChildItem $OutputDir -Filter '*.iso' | Sort-Object Name |
+    ForEach-Object { Write-Host ("  {0,-14} {1,8:N1} MiB" -f $_.Name, ($_.Length / 1MB)) }
+Write-Host ""
+Write-Host "输出目录: $OutputDir"

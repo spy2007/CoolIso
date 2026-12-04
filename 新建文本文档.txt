@@ -1,0 +1,1 @@
+Dism /Split-image /ImageFile:D:\sources\install.wim /SWMFile:D:\sources\install.swm /FileSize:3000

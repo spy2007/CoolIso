@@ -34,3 +34,6 @@ desktop.ini
 # ---------- NuGet / 工具残留 ----------
 NuGet/
 *.nupkg
+
+out-demo/
+*.iso.tmp
