@@ -1,0 +1,80 @@
+name: Build portable package
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check PowerShell syntax
+        shell: pwsh
+        run: |
+          $failed = $false
+          Get-ChildItem tools -Filter *.ps1 | ForEach-Object {
+            $err = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$err)
+            if ($err.Count -gt 0) {
+              Write-Host "::error file=$($_.FullName)::$($err[0].Message)"
+              $failed = $true
+            } else {
+              Write-Host "OK: $($_.Name)"
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Check ComStreamHelper compiles
+        shell: pwsh
+        run: |
+          Add-Type -Path tools/ComStreamHelper.cs -ErrorAction Stop
+          if (-not ('ComStreamHelper' -as [type])) {
+            Write-Host "::error::ComStreamHelper 类型未生成"
+            exit 1
+          }
+          Write-Host "ComStreamHelper 编译通过"
+
+      - name: Check cmd files are GBK encoded
+        shell: pwsh
+        run: |
+          $gbk = [System.Text.Encoding]::GetEncoding(936)
+          $failed = $false
+          foreach ($f in @('tools/收集分卷_GBK.cmd')) {
+            if (-not (Test-Path $f)) { continue }
+            $bytes = [System.IO.File]::ReadAllBytes($f)
+            $text = $gbk.GetString($bytes)
+            # GBK 下中文应能正确还原；若被当作 UTF-8 存则会出现替换字符
+            if ($text -match '\uFFFD') {
+              Write-Host "::error file=$f::不是有效的 GBK 编码"
+              $failed = $true
+            } else {
+              Write-Host "OK (GBK): $f"
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Build portable package
+        shell: pwsh
+        run: |
+          ./build/Build-Portable.ps1 -Version ${{ github.ref_type == 'tag' && github.ref_name || '1.0.0' }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CoolIso-portable
+          path: dist/*.zip
+          if-no-files-found: error
+
+      - name: Create release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          generate_release_notes: true
