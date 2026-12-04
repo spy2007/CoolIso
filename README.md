@@ -1,123 +1,166 @@
-# ISO Splitter — Windows 镜像拆分工具
+# CoolIso
 
-> **此作品修改自 FirPE** — <https://firpe.cn>
->
-> 本工具内置 [FirPE](https://firpe.cn) 作为引导环境（PE）。FirPE 的授权限定为**非盈利、非商业用途**，
-> 本项目为**免费、非商业的开源项目**，据此使用并履行署名义务。
+把装不进单张 DVD 的 Windows 10 / 11 官方 ISO，拆成多张各自小于 DVD 容量的可启动光盘。
 
-把一张装不进单张 DVD 的 Windows 10 / Windows 11 官方 ISO，拆分成**多张各自小于设定体积的可启动 ISO**，
-通过**分卷换盘**的方式安装**同一个** Windows 系统。
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-lightgrey)
+![PowerShell](https://img.shields.io/badge/PowerShell-5.1%2B-blue)
 
 ---
 
 ## 这是什么
 
-微软官方的 Win10/Win11 ISO 里，`sources\install.wim` 通常有 5–6 GB，超过单层 DVD 的 4.38 GiB。
-本工具把它拆成多个 `install.swm` 分卷，每卷独立成一张可启动光盘：
+微软官方的 Win10/Win11 ISO 里，`sources\install.wim` 通常有 4–6 GB，超过单层 DVD 的 4.38 GiB。
+本工具把它拆成多个 `.swm` 分卷，每卷独立成一张可启动光盘：
 
-| 光盘 | 内容 | 用途 |
-|------|------|------|
-| `disc1` | FirPE 引导环境 + `install.swm` | 开机进 PE，自动拉起经典安装程序 |
-| `disc2..N` | 仅本盘分卷 `install2.swm` … | 安装过程中按提示换盘 |
+| 光盘 | 内容 |
+|---|---|
+| `disc1` | 完整引导环境 + `install.swm` + `收集分卷.cmd` |
+| `disc2..N` | 完整引导环境 + `install2.swm` … |
 
-安装时依次插入光盘，装完是**同一个**系统，不是每张盘装一个版本。
+装完是**同一个** Windows 系统，不是每张盘一个版本。
 
-## 三步使用
+## 为什么这样做
 
-1. 选择 Windows 官方镜像（`.iso`，可拖放）
-2. 选择输出目录
-3. 选择引导内核，点击开始
+早期版本内置第三方 PE 环境来自动装机，但遇到两个硬问题：
 
-## 引导内核（按机型自选）
+1. **UEFI 引导不稳定**——PE 的 EFI 引导链在多种固件下报 `Not Found`
+2. **注入机制脆弱**——隐藏窗口、延迟展开、盘符遍历、PE 无 C 盘等大量环境细节
 
-内置两种 FirPE 内核，拆分时由用户选择：
+现在的做法是**完全复用官方引导环境**：不改引导记录、不注入脚本，产物与官方 ISO 同构，
+因此 BIOS 与 UEFI 双固件天然兼容。
 
-| 选项 | 内核 | 适用 |
-|------|------|------|
-| **兼容（默认）** | FirPE V1.9.x · Win11 23H2 | 2010–2019 主流旧机；**含缺少 SSE4.2 指令集的 x64 CPU** |
-| **新硬件** | FirPE V2.1.x · Win11 25H2 | 2020 年后新平台、新 NVMe/VMD/网卡 |
-| 手动指定 | 用户自备 FirPE ISO | 想自行升级 PE，或用精简发行版 |
+## 快速开始
 
-> **不支持 Win03PE**：它是 32 位环境，无法安装 64 位 Win10/Win11。
-> 需要照顾的"旧机型"是指 **x64 但缺少 SSE4.2 的 CPU**，由 23H2 内核覆盖。
+```powershell
+# 便携版：双击 开始.cmd，按提示输入路径
+# 或直接用 PowerShell（需管理员权限）
+.\Build-SplitDiscs.ps1 -SourceIso "D:\win10.iso" -OutputDir "D:\out"
+```
 
-## 系统要求
+可选参数：
 
-- Windows 10 / 11 x64（拆分端）
-- 目标机器：支持 BIOS(Legacy) 或 UEFI 启动
-- 管理员权限（调用 DISM、挂载镜像）
-- .NET 8 运行时（或使用自包含发布版）
+| 参数 | 说明 | 默认 |
+|---|---|---|
+| `-DiscSizeGiB` | 单盘容量上限 | `4.38`（DVD-R） |
+| `-FileSizeMiB` | 手动指定分卷大小 | 自动计算 |
+| `-WorkDir` | 中间文件目录 | `<输出目录>\_work` |
+| `-KeepWork` | 保留中间文件 | 关闭 |
 
-## 体积约束（重要）
+## 安装流程
+
+```
+1. 用 disc1 启动 → Windows 安装程序语言页
+2. 按 Shift+F10 打开命令行
+3. 运行光盘根目录的 收集分卷.cmd
+4. 按提示逐张换盘，每张按 R 继续
+5. 收齐后自动执行 setup /InstallFrom 开始安装
+```
+
+X: 是内存盘，空间不足时可指定硬盘目录：
+
+```
+收集分卷.cmd /W:D:\_swm
+```
+
+### 为什么要手动收集分卷
+
+微软官方文档明确说明：
+
+> Applying split image (.swm) files is only supported when **all of the .swm files are in the same folder**.
+> This means for DVD deployment, you'll need to copy the files over to the destination PC before you can use Windows Setup.
+
+Win10/11 的安装程序**不会**像 Win7 那样提示「插入下一张盘」。所以必须先收集再安装。
+
+参考：[Microsoft Learn — Split a Windows image file to span across multiple DVDs](https://learn.microsoft.com/windows-hardware/manufacture/desktop/split-a-windows-image--wim--file-to-span-across-multiple-dvds)
+
+## 体积约束
 
 存在两个不同的上限，容易混淆：
 
 | 约束 | 数值 | 原因 |
-|------|------|------|
-| **单文件上限** | **4.00 GiB**（4,294,967,295 字节） | ISO9660 目录记录的 extent 长度是 32 位字段（ECMA-119 §9）。每个 `installN.swm` 都不能超 |
-| **单张盘容量** | **4.38 GiB** | 单层 DVD-R 标称 4.7 GB（十进制），实际可用约 4.38 GiB |
+|---|---|---|
+| 单文件硬上限 | **4.00 GiB** | ISO9660 的 extent 长度是 32 位（ECMA-119 §9） |
+| 单盘上限 | **4.38 GiB** | DVD-R 实际可用容量 |
 
-界面里填的是**盘容量**（默认 4.38 GiB）；分卷大小由程序按 `盘容量 − PE 引导环境 − 结构开销` 自动算出，
-并再受 4.00 GiB 硬上限截断。
+默认按 4.38 GiB 规划，同时保证每个 `.swm` 不超过 4.00 GiB。
 
-## 构建
+## 技术要点
 
-```powershell
-# 需要 .NET 8 SDK
-dotnet build src\IsoSplitter\IsoSplitter.csproj -c Release
+产物必须是 **UDF 1.02** 文件系统，这是两个关键实测结论：
 
-# 自包含单文件发布
-dotnet publish src\IsoSplitter\IsoSplitter.csproj -c Release -r win-x64 --self-contained `
-  -p:PublishSingleFile=true
+**1. 官方 ISO 靠 UDF 引导**
+
+官方 ISO 是 ISO9660 + UDF 双文件系统。实测其 **ISO9660 主卷根目录只有一个 `README.TXT`**，
+`bootmgr`、`efi`、`sources` 全在 UDF 树里。`etfsboot.com` 是靠 UDF 找到 `BOOTMGR` 的。
+
+**2. UDF 版本必须是 1.02（NSR02）**
+
+| UDF 修订 | 识别序列 | 结果 |
+|---|---|---|
+| **1.02** | **NSR02** | ✅ 引导成功 |
+| 2.01 | NSR03 | ❌ `CDBOOT: Couldn't find BOOTMGR` |
+
+**3. 需要手动补 EFI 引导项**
+
+Windows 内置的 IMAPI2 只能写一条引导项。官方 ISO 有 BIOS + EFI 两条，
+因此生成后需追加 EFI 段头与条目，并重算校验和。
+
+详见 [docs/PDR.md](docs/PDR.md)。
+
+## 验证状态
+
+| 项目 | Win10 22H2 | Win11 26H2 |
+|---|---|---|
+| 分盘构建 | ✅ 2 盘 | ✅ 3 盘 |
+| BIOS 引导项 | ✅ | ✅ |
+| EFI 引导项 | ✅ | ✅ |
+| El Torito 校验和 | ✅ `0x0000` | ✅ `0x0000` |
+| UDF 1.02 | ✅ NSR02 | ✅ NSR02 |
+| 体积 ≤ 4.38 GiB | ✅ | ✅ |
+| **BIOS 实测引导** | ✅ 进安装程序 | — |
+| **UEFI 实测引导** | ✅ 进安装程序 | ✅ 引导链成功 |
+
+UEFI 实测使用 QEMU + OVMF（edk2 参考实现）。本机 VMware 的 UEFI 读不到虚拟光驱、
+Hyper-V Gen2 无法引导任何 ISO（连微软官方 ISO 都失败），均属虚拟化环境限制。
+
+## 环境要求
+
+- Windows 10 / 11 x64
+- **管理员权限**（挂载 ISO、调用 DISM）
+- PowerShell 5.1（Windows 自带）
+- 无需安装 .NET、无需第三方工具
+
+全部依赖都是 Windows 内置组件：`Dism.exe`、`IMAPI2FS`（COM）、PowerShell。
+
+## 项目结构
+
+```
+├── tools/                  核心脚本
+│   ├── Build-SplitDiscs.ps1      主入口（6 步流程）
+│   ├── Build-UdfDualBoot.ps1     IMAPI2 生成 UDF + 补 EFI 引导项
+│   ├── New-UdfIso.ps1            纯 IMAPI2 UDF 生成
+│   ├── ComStreamHelper.cs        COM IStream 落盘
+│   ├── 收集分卷.cmd               分卷收集 + 启动安装（UTF-8 源）
+│   ├── 收集分卷_GBK.cmd           同上，GBK 编码（打包用）
+│   └── DiscProbe/                构建与校验工具
+├── build/
+│   └── Build-Portable.ps1   生成便携版发布包
+├── docs/
+│   ├── PDR.md               设计文档：技术发现、坑位、决策
+│   └── ROUTE-CHANGE.md      路线变更说明
+└── legacy/                  历史代码（旧 WPF 界面 + 第三方 PE 路线）
 ```
 
-## 仓库结构
+`legacy/` 里是早期基于第三方 PE 自动装机的实现（C# WPF 界面），
+已被当前路线取代，仅作存档保留。相关第三方许可说明见 `legacy/NOTICE-FirPE.md`。
 
-```
-LICENSE                      MPL-2.0（本项目自有代码）
-NOTICE                       第三方组件许可汇总
-third_party/FirPE/           内置 PE 的来源、校验值、授权与许可文本
-  SOURCE.md                  ← 版本、下载 URL、SHA-256（锁定基线）
-  AUTHORIZATION.md           FirPE 授权条款原文与履约说明
-  LICENSE                    MPL-2.0 文本
-src/                         主程序（WPF）
-tests/                       单元测试 / 端到端测试
-tools/                       资产获取、注入脚本生成、ISO 引导信息解析
-PDR-v3.0.md                  产品决策记录（当前基准）
-界面结构设计.md               界面结构设计
-```
+## 已知限制
 
-## PE 资产不在仓库里
-
-按 [PDR v3.0 §4.4](PDR-v3.0.md) 与 GitHub 仓库体积惯例，**二进制不进 Git**：
-
-- 仓库只记录**版本号 + 下载 URL + SHA-256**，见 [`third_party/FirPE/SOURCE.md`](third_party/FirPE/SOURCE.md)
-- 获取与校验：[`tools/Get-FirPeAssets.ps1`](tools/Get-FirPeAssets.ps1)
-- Release 附件同样受 **单文件 2 GiB** 限制，完整版（双内核）需拆成多个附件
-
-## 第三方声明
-
-见 [NOTICE](NOTICE)。要点：
-
-- 内置的 **FirPE** 遵循 **MPL-2.0**，并受其**「非盈利非商业用途」**授权限制；
-  Edgeless 团队保留随时收回授权之权利。
-- 本项目**免费、非商业**；不得用于商业用途。
-- 修改自 FirPE 的署名要求已在本文件顶部与界面「关于」中履行。
-
-## 免责声明
-
-- 本工具涉及**磁盘分区、引导扇区与系统部署**，**误用会导致数据丢失**。请先备份，先在小容量测试镜像上验证。
-- 拆分的对象应为**你合法持有的微软官方镜像**。Windows 的授权归微软所有，本项目不分发任何 Windows 镜像。
-- 内置 PE 归 FirPE / 其上游作者所有，本项目仅按授权聚合分发，不对其内容作任何担保。
-- 软件按 **MPL-2.0 §6/§7** 以"现状"提供，**不附带任何明示或暗示担保**；使用风险由使用者自行承担。
+- **未在真实光盘上完成换盘安装**：用 ISO 模拟验证到引导阶段
+- **Win11 未走到图形界面**：TCG 软件模拟下 PE 加载极慢，引导链已证明成功
+- 单套盘最多支持 9 个分卷（脚本按单数字编号判断）
 
 ## 许可
 
-本项目自有代码采用 **Mozilla Public License 2.0**，全文见 [LICENSE](LICENSE)。
-内置 FirPE 部分保持其原始授权，单独存放于 [`third_party/FirPE/`](third_party/FirPE/)。
-
-## 文档
-
-- [PDR-v3.0.md](PDR-v3.0.md) — 产品决策记录（需求、验收、风险的唯一基准）
-- [界面结构设计.md](界面结构设计.md) — 界面结构设计
-- 历史：[PDR.md](PDR.md)（v1.0）、[PRD-v2.0-FirPE.md](PRD-v2.0-FirPE.md)（v2.0），已存档
+[MIT License](LICENSE)

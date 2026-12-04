@@ -1,4 +1,8 @@
 @echo off
+rem ISO Splitter - Windows 镜像分卷分盘工具
+rem Copyright (c) 2026 ISO Splitter contributors
+rem SPDX-License-Identifier: MIT
+rem
 rem ============================================================
 rem  分卷收集与安装引导（Windows 10/11 安装介质分盘用）
 rem
@@ -17,7 +21,7 @@ rem  【用法】
 rem    1. 用 disc1 启动，进入 Windows 安装程序的语言选择页
 rem    2. 按 Shift+F10 打开命令行
 rem    3. 运行本脚本（在光盘根目录，或用完整路径调用）
-rem    4. 按提示逐张换盘；每张盘放好后按回车
+rem    4. 按提示逐张换盘；每张盘放好后按 R
 rem    5. 收齐后脚本自动启动 setup /InstallFrom
 rem
 rem  【参数】
@@ -34,9 +38,9 @@ setlocal enabledelayedexpansion
 chcp 936 >nul 2>&1
 title 分卷收集
 
-rem 本套盘的期望分卷总数，构建时写入（来自 install.swm 头的 TotalParts）。
-rem 若保持为 SCAN，则退化为「靠编号连续性判断」，不如精确值可靠。
-set "TOTAL=__TOTAL_PARTS__"
+rem 本套盘的期望分卷总数。构建脚本会把它替换为 install.swm 头里的
+rem TotalParts；若未替换则保持 SCAN，退化为「靠编号连续性判断」。
+set "TOTAL=SCAN"
 
 set "WORK=%SystemDrive%\_swm"
 set "QUIET="

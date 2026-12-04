@@ -1,4 +1,7 @@
-﻿# 按用户指定的 6 步流程，把官方 Windows ISO 拆成多张可引导盘（UEFI 兼容）
+﻿# ISO Splitter - Windows 镜像分卷分盘工具
+# Copyright (c) 2026 ISO Splitter contributors
+# SPDX-License-Identifier: MIT
+## 按用户指定的 6 步流程，把官方 Windows ISO 拆成多张可引导盘（UEFI 兼容）
 #
 # 流程：
 #   1. 挂载/解压官方 ISO 到工作目录 A
@@ -205,7 +208,12 @@ try {
         #     **不会**提示换盘。所以需要先把各盘分卷收到硬盘，再 /InstallFrom。
         #     该脚本用 Shift+F10 打开的命令行里运行。
         if ($discNo -eq 1) {
+            # 模板查找：开发目录里是 收集分卷_GBK.cmd（GBK 预转换版），
+            # 便携版发布包里则是 收集分卷.cmd（构建时已转 GBK）。
             $template = Join-Path $here '收集分卷_GBK.cmd'
+            if (-not (Test-Path -LiteralPath $template)) {
+                $template = Join-Path $here '收集分卷.cmd'
+            }
             if (Test-Path -LiteralPath $template) {
                 # 从 install.swm 头读出期望的分卷总数，注入脚本，
                 # 让收集时能精确判断"是否已收齐"，而不是只看编号连续。
@@ -222,12 +230,12 @@ try {
 
                 $gbk = [System.Text.Encoding]::GetEncoding(936)
                 $body = [System.IO.File]::ReadAllText($template, $gbk)
+                # 模板里是 set "TOTAL=SCAN"，命中时替换为实际卷数
                 if ($totalParts -ge 1 -and $totalParts -le 9) {
-                    $body = $body.Replace('__TOTAL_PARTS__', "$totalParts")
+                    $body = $body.Replace('set "TOTAL=SCAN"', "set `"TOTAL=$totalParts`"")
                     Write-Host ("    收集脚本：注入总卷数 {0}" -f $totalParts)
                 } else {
-                    $body = $body.Replace('__TOTAL_PARTS__', 'SCAN')
-                    Write-Host ("    [警告] 分卷数 {0} 超出脚本单数字支持范围，退化为编号连续判断" -f $totalParts) -ForegroundColor Yellow
+                    Write-Host ("    [警告] 分卷数 {0} 超出脚本单数字支持范围，保持 SCAN（退化为编号连续判断）" -f $totalParts) -ForegroundColor Yellow
                 }
                 [System.IO.File]::WriteAllText((Join-Path $staging '收集分卷.cmd'), $body, $gbk)
                 Write-Host '    已加入「收集分卷.cmd」（准备阶段收集各盘分卷用）'

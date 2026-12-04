@@ -1,4 +1,7 @@
-using System;
+// ISO Splitter - Windows 镜像分卷分盘工具
+// Copyright (c) 2026 ISO Splitter contributors
+// SPDX-License-Identifier: MIT
+//using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;

@@ -1,4 +1,7 @@
-﻿# 用 IMAPI2 生成 UDF 内容，再手动补写 El Torito 的 EFI 引导项
+﻿# ISO Splitter - Windows 镜像分卷分盘工具
+# Copyright (c) 2026 ISO Splitter contributors
+# SPDX-License-Identifier: MIT
+## 用 IMAPI2 生成 UDF 内容，再手动补写 El Torito 的 EFI 引导项
 #
 # 背景（本轮实测结论）：
 #   官方 Windows ISO 的 ISO9660 主卷根目录是**空的**（112 字节，只有 . 和 ..），

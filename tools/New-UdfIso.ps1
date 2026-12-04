@@ -1,4 +1,7 @@
-﻿# 用 Windows 内置 IMAPI2 生成 UDF 可引导 ISO（UEFI 必需）
+﻿# ISO Splitter - Windows 镜像分卷分盘工具
+# Copyright (c) 2026 ISO Splitter contributors
+# SPDX-License-Identifier: MIT
+## 用 Windows 内置 IMAPI2 生成 UDF 可引导 ISO（UEFI 必需）
 #
 # 为什么必须 UDF：
 #   官方 Windows ISO 是 ISO9660 + UDF 双文件系统。实测其 ISO9660 主卷里
