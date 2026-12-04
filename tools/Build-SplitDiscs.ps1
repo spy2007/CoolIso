@@ -200,6 +200,20 @@ try {
         Copy-Item -LiteralPath $swms[$i].FullName -Destination (Join-Path $volDest $swms[$i].Name) -Force
         Write-Host ("    放入分卷: {0}" -f $swms[$i].Name)
 
+        # 5b. disc1 额外放一份「分卷收集」脚本
+        #     微软官方文档明确：所有 .swm 必须在同一文件夹，Win10/11 的 setup
+        #     **不会**提示换盘。所以需要先把各盘分卷收到硬盘，再 /InstallFrom。
+        #     该脚本用 Shift+F10 打开的命令行里运行。
+        if ($discNo -eq 1) {
+            $helperSrc = Join-Path $here '收集分卷_GBK.cmd'
+            if (Test-Path -LiteralPath $helperSrc) {
+                Copy-Item -LiteralPath $helperSrc -Destination (Join-Path $staging '收集分卷.cmd') -Force
+                Write-Host '    已加入「收集分卷.cmd」（准备阶段收集各盘分卷用）'
+            } else {
+                Write-Host '    [警告] 缺少 收集分卷_GBK.cmd，跳过' -ForegroundColor Yellow
+            }
+        }
+
         # 6. IMAPI2 生成 UDF ISO
         Write-Host "    生成 ISO（UDF）..."
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $udfScript `

@@ -151,5 +151,7 @@ finally {
     $fs.Dispose()
 }
 
-Move-Item -LiteralPath $tmpIso -Destination $OutputIso -Force
+# 目标已存在时必须先删，Move-Item -Force 在同卷覆盖时仍可能报"已存在"
+if (Test-Path -LiteralPath $OutputIso) { Remove-Item -LiteralPath $OutputIso -Force }
+Move-Item -LiteralPath $tmpIso -Destination $OutputIso
 Write-Host ("    完成: {0:N1} MiB" -f ((Get-Item -LiteralPath $OutputIso).Length / 1MB))
