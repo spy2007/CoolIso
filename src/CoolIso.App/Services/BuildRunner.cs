@@ -55,7 +55,7 @@ public sealed class BuildRunner
             if (line.Length > 3) return line;
         }
 
-        return lines[^1].Trim();
+        return lines.Length > 0 ? lines[^1].Trim() : null;
     }
 
     public bool IsRunning => _process is { HasExited: false };
@@ -121,6 +121,9 @@ public sealed class BuildRunner
         var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
         _process = proc;
 
+        // 清掉上一轮的 stderr 残留，否则失败页可能显示上一次构建的原因
+        lock (_stderrGate) { _stderrTail.Clear(); }
+
         OpenLogFile(options.OutputDir);
 
         var done = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -167,7 +170,7 @@ public sealed class BuildRunner
 
         int code = await done.Task.ConfigureAwait(false);
         CloseLogFile();
-        Exited?.Invoke(code);
+        Raise(() => Exited?.Invoke(code));
         return code;
     }
 
@@ -214,10 +217,11 @@ public sealed class BuildRunner
     {
         try
         {
-            string dir = Path.Combine(outputDir, "_work");
-            Directory.CreateDirectory(dir);
+            // 日志写在输出目录根，**不能**放进 _work：
+            // 不保留中间文件时整个 _work 会被删除，日志必须活下来。
+            Directory.CreateDirectory(outputDir);
 
-            LogFilePath = Path.Combine(dir, "build.log");
+            LogFilePath = Path.Combine(outputDir, "build.log");
             _logWriter = new StreamWriter(LogFilePath, append: false, new UTF8Encoding(false))
             {
                 AutoFlush = true

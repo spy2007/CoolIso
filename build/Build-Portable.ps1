@@ -13,10 +13,10 @@
 #   SelfContained + WindowsAppSDKSelfContained，运行时全部随包携带。
 #
 # 用法：
-#   .\build\Build-Portable.ps1 [-Version 1.1.0] [-SkipGui]
+#   .\build\Build-Portable.ps1 [-Version 1.1.1] [-SkipGui]
 
 param(
-    [string]$Version = '1.1.0',
+    [string]$Version = '1.1.1',
     [switch]$SkipGui
 )
 

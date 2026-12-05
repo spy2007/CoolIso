@@ -366,7 +366,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         get
         {
             if (string.IsNullOrEmpty(OutputDir)) return "日志随任务保存在输出目录的 _work 下";
-            return $"日志已保存到 {Path.Combine(OutputDir, "_work", "build.log")}";
+            return $"日志已保存到 {Path.Combine(OutputDir, "build.log")}";
         }
     }
 
@@ -471,6 +471,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private DateTime _startedAt;
     private CancellationTokenSource? _cts;
+    private DispatcherQueueTimer? _elapsedTimer;
 
     public async Task StartAsync()
     {
@@ -488,22 +489,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         Phase = AppPhase.Running;
         _startedAt = DateTime.UtcNow;
-        _cts = new CancellationTokenSource();
 
-        // 计时器：用 UI 线程计时器，回调天然在 UI 线程，不会跨线程改属性
-        var timer = _ui?.CreateTimer();
-        if (timer is not null)
+        // 上一轮若已结束，先释放旧的取消源，避免累积
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var cts = _cts;
+
+        // 计时器：用 UI 线程计时器，回调天然在 UI 线程，不会跨线程改属性。
+        // 复用同一个实例：多次「再次拆分」时不重复创建，避免旧 timer 继续跑。
+        if (_elapsedTimer is null && _ui is not null)
         {
-            timer.Interval = TimeSpan.FromSeconds(1);
-            timer.IsRepeating = true;
-            timer.Tick += (_, _) => UpdateElapsed();
-            timer.Start();
+            _elapsedTimer = _ui.CreateTimer();
+            _elapsedTimer.Interval = TimeSpan.FromSeconds(1);
+            _elapsedTimer.IsRepeating = true;
+            _elapsedTimer.Tick += (_, _) => UpdateElapsed();
         }
+        _elapsedTimer?.Start();
 
         int exitCode = 1;
         try
         {
-            exitCode = await Task.Run(() => _runner.RunAsync(options, _cts.Token));
+            exitCode = await Task.Run(() => _runner.RunAsync(options, cts.Token));
         }
         catch (Exception ex) when (ex is FileNotFoundException or InvalidOperationException)
         {
@@ -511,29 +517,48 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         finally
         {
-            timer?.Stop();
+            _elapsedTimer?.Stop();
         }
 
-        if (_cts.IsCancellationRequested)
+        if (cts.IsCancellationRequested)
         {
             Phase = AppPhase.Idle;
             return;
         }
 
         if (exitCode == 0 && !IsFailed)
-            Complete();
-        else if (!IsFailed)
         {
-            // 优先用脚本自己给出的错误（stderr），「退出码 1」对用户没有信息量
-            string? detail = _runner.GetErrorSummary();
-            string reason = string.IsNullOrWhiteSpace(detail)
-                ? $"构建脚本异常退出（退出码 {exitCode}），详见日志。"
-                : detail;
-            Fail(reason, $"0x{exitCode:X8}", CurrentStageTitle);
+            Complete();
+            return;
         }
+
+        // 注意时序：脚本的 error 事件是经 Post() 异步封送到 UI 线程的，
+        // 到这里可能还没执行完。所以先让界面上已排队的回调跑一轮，
+        // 再决定要不要用「退出码」兜底 —— 否则同一个失败会记录两次，
+        // 界面上先显示真实原因、又被「退出码 1」覆盖。
+        await Task.Delay(150);
+
+        if (IsFailed) return;
+
+        string? detail = _runner.GetErrorSummary();
+        string reason = string.IsNullOrWhiteSpace(detail)
+            ? $"构建脚本异常退出（退出码 {exitCode}），详见日志。"
+            : detail;
+        Fail(reason, $"0x{exitCode:X8}", CurrentStageTitle);
     }
 
-    public void Cancel() => _cts?.Cancel();
+    /// <summary>请求取消当前构建。对已结束 / 已释放的任务是安全的空操作。</summary>
+    public void Cancel()
+    {
+        try
+        {
+            _cts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // 构建已经结束，取消无意义
+        }
+    }
 
     /// <summary>每秒刷新已用 / 剩余时间。只在 UI 线程调用。</summary>
     private void UpdateElapsed()
@@ -732,12 +757,62 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Checks.Add(new CheckItem("EFI 引导项 + El Torito 校验和", "通过"));
         Checks.Add(new CheckItem("单卷与单盘体积上限", "通过"));
 
-        WorkNote = KeepWork ? "已保留 _work 中间文件" : "已清理中间文件";
+        WorkNote = DescribeWorkDir();
         Phase = AppPhase.Completed;
+    }
+
+    /// <summary>
+    /// 如实描述中间文件的处理结果。
+    ///
+    /// 不写死「已清理」：脚本可能因为文件被占用删不掉，
+    /// 这时界面说「已清理」就是在骗用户。
+    /// 直接看目录还在不在，再结合用户是否勾了「保留中间文件」。
+    /// </summary>
+    private string DescribeWorkDir()
+    {
+        string workDir = Path.Combine(OutputDir, "_work");
+        bool exists;
+
+        try
+        {
+            exists = Directory.Exists(workDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return KeepWork ? "已保留中间文件（_work）" : "中间文件状态未知";
+        }
+
+        if (!exists) return "已清理中间文件";
+
+        // 目录还在：要么用户要求保留，要么删除失败
+        if (KeepWork) return "已保留中间文件（_work）";
+
+        // 尝试算一下残留体积，让用户知道要手动删多少
+        long size = 0;
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(workDir, "*", SearchOption.AllDirectories))
+            {
+                try { size += new FileInfo(f).Length; } catch (IOException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+
+        return size > 0
+            ? $"中间文件未能完全删除（残留 {size / 1024.0 / 1024 / 1024:F2} GiB，可手动删除 _work）"
+            : "中间文件未能完全删除（可手动删除 _work）";
     }
 
     private void Fail(string reason, string code, string stageTitle)
     {
+        // 幂等：脚本的 error 事件与「退出码兜底」可能都到，
+        // 第二个不应覆盖第一个已经给出的具体原因。
+        if (IsFailed)
+        {
+            Diagnostics.Trace($"Fail 忽略（已处于失败态）: '{reason}'");
+            return;
+        }
+
         Diagnostics.Trace($"Fail: reason='{reason}' code='{code}' stage='{stageTitle}' tools='{ToolsDir}'");
         FailureReason = reason;
         FailureCode = code;
@@ -749,7 +824,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
 
         OutputFolder = OutputDir;
-        WorkNote = KeepWork ? "已保留 _work 中间文件" : "已清理中间文件";
+
+        // 失败时脚本刻意保留中间文件（供续跑与排查），这里如实说明
+        WorkNote = Directory.Exists(Path.Combine(OutputDir, "_work"))
+            ? "已保留 _work 中间文件（供排查与续跑）"
+            : "没有可保留的中间文件";
+
         Phase = AppPhase.Failed;
     }
 

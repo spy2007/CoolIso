@@ -31,11 +31,22 @@ param(
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
+# ───────────────────── 控制台编码 ─────────────────────
+# 系统默认代码页是 936（GBK）。界面按 UTF-8 读取 stdout/stderr，
+# 不先切过来的话，中文错误信息在界面上会变成乱码。
+# 直接跑脚本时切到 UTF-8 也不影响功能（现代控制台都支持）。
+try {
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    $OutputEncoding = [System.Text.Encoding]::UTF8
+} catch { }
+
 # ───────────────────── UI 事件通道 ─────────────────────
 # 设置 COOLISO_EVENT_STREAM=1 时，额外向 stdout 输出结构化事件行：
 #     ##COOLISO##{"kind":"stage","id":"split","status":"running"}
 # WinUI3 界面据此精确显示进度；直接跑脚本时（控制台用法）完全不受影响。
 $script:UiEvents = ($env:COOLISO_EVENT_STREAM -eq '1')
+
+
 
 function Emit {
     param([hashtable]$Payload)
@@ -64,13 +75,52 @@ function Step($n, $msg) {
     Write-Host "=== [$n] $msg ===" -ForegroundColor Cyan
 }
 
+# 参数校验失败也要走同一条错误通道，否则界面只能看到「退出码 1」
+function Stop-WithError {
+    param([string]$Message, [string]$Code = '')
+    Emit @{ kind = 'error'; text = $Message; code = $Code }
+    Write-Host ""
+    Write-Host "[失败] $Message" -ForegroundColor Red
+    exit 1
+}
+
+# 源镜像：先校验存在性。
+# Resolve-Path 对不存在的路径不抛异常而是返回空，
+# 直接取 .Path 会得到空字符串，后面挂载时报错信息会莫名其妙。
+if (-not (Test-Path -LiteralPath $SourceIso -PathType Leaf)) {
+    Stop-WithError "源镜像不存在或不是文件：$SourceIso"
+}
 $SourceIso = (Resolve-Path -LiteralPath $SourceIso).Path
-if (-not (Test-Path -LiteralPath $OutputDir)) { New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null }
+if ([string]::IsNullOrWhiteSpace($SourceIso)) {
+    Stop-WithError "无法解析源镜像路径"
+}
+
+# 输出目录：创建失败要明确报错。
+# 注意 Resolve-Path 在路径不存在时不会抛异常而是返回空，
+# 用它拿规范化路径前必须先确认目录真的存在，否则会静默得到空字符串，
+# 后续 Join-Path 全部落到当前工作目录。
+if (-not (Test-Path -LiteralPath $OutputDir)) {
+    New-Item -ItemType Directory -Force -Path $OutputDir -ErrorAction SilentlyContinue | Out-Null
+}
+if (-not (Test-Path -LiteralPath $OutputDir)) {
+    Stop-WithError "无法创建输出目录：$OutputDir"
+}
 $OutputDir = (Resolve-Path -LiteralPath $OutputDir).Path
+if ([string]::IsNullOrWhiteSpace($OutputDir)) {
+    Stop-WithError "无法解析输出目录路径"
+}
 
 if (-not $WorkDir) { $WorkDir = Join-Path $OutputDir '_work' }
-New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+if (-not (Test-Path -LiteralPath $WorkDir)) {
+    New-Item -ItemType Directory -Force -Path $WorkDir -ErrorAction SilentlyContinue | Out-Null
+}
+if (-not (Test-Path -LiteralPath $WorkDir)) {
+    Stop-WithError "无法创建工作目录：$WorkDir"
+}
 $WorkDir = (Resolve-Path -LiteralPath $WorkDir).Path
+if ([string]::IsNullOrWhiteSpace($WorkDir)) {
+    Stop-WithError "无法解析工作目录路径"
+}
 
 Write-Host "=== 官方引导环境分卷分盘（UDF） ==="
 Write-Host "  源 ISO   : $SourceIso"
@@ -79,7 +129,7 @@ Write-Host "  工作目录 : $WorkDir"
 Write-Host "  单盘上限 : $DiscSizeGiB GiB"
 
 if ($script:UiEvents) {
-    try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
     Progress 1 '准备中'
 }
 
@@ -337,8 +387,62 @@ finally {
     if ($iso) { Dismount-DiskImage -ImagePath $SourceIso -ErrorAction SilentlyContinue }
 }
 
-if (-not $KeepWork) {
-    Remove-Item -Recurse -Force (Join-Path $WorkDir 'staging*') -ErrorAction SilentlyContinue
+# ── 清理中间文件 ──────────────────────────────────────────────
+# 规则：
+#   -KeepWork                 → 全部保留（用户要求排查用）
+#   成功且未 -KeepWork         → 删除中间文件（默认 _work 整个删掉）
+#   失败且未 -KeepWork         → 保留，供续跑与排查
+#
+# 之前只删 staging*，swm（可达数 GB）和 dism 一直留在 _work 里，
+# 与界面「已清理中间文件」的提示不符。
+#
+# 注意：本段在 finally 之后，失败时已经被 throw 打断，走不到这里，
+# 所以「失败保留」是天然成立的，不需要再判断 BuildFailed。
+if ($KeepWork) {
+    Write-Host ""
+    Write-Host "  已保留中间文件: $WorkDir" -ForegroundColor DarkGray
+}
+elseif (Test-Path -LiteralPath $WorkDir) {
+    Write-Host ""
+    Write-Host "  清理中间文件..."
+
+    # 默认工作目录（<输出目录>\_work）整体删掉；
+    # 用户用 -WorkDir 指定了其他位置时，只删本工具生成的内容，
+    # 避免误删那个目录里原本就有的东西。
+    $isDefaultWorkDir = ($WorkDir -eq (Join-Path $OutputDir '_work'))
+
+    $targets = if ($isDefaultWorkDir) {
+        @($WorkDir)
+    } else {
+        @(
+            (Join-Path $WorkDir 'swm'),
+            (Join-Path $WorkDir 'dism'),
+            (Join-Path $WorkDir 'install.wim')
+        ) + @(Get-ChildItem -LiteralPath $WorkDir -Filter 'staging*' -ErrorAction SilentlyContinue |
+                Select-Object -ExpandProperty FullName)
+    }
+
+    $failed = @()
+    foreach ($t in $targets) {
+        if (-not $t) { continue }
+        if (-not (Test-Path -LiteralPath $t)) { continue }
+        try {
+            Remove-Item -Recurse -Force -LiteralPath $t -ErrorAction Stop
+        }
+        catch {
+            $failed += $t
+        }
+    }
+
+    if ($failed.Count -eq 0) {
+        Write-Host "  已清理: $WorkDir" -ForegroundColor DarkGray
+    }
+    else {
+        # 常见原因：资源管理器或杀软占用某个文件。不能因此判定构建失败。
+        Write-Host ("  [警告] 有 {0} 项未能删除（可能被占用）：" -f $failed.Count) -ForegroundColor Yellow
+        $failed | ForEach-Object { Write-Host ("         {0}" -f $_) -ForegroundColor DarkGray }
+        Write-Host ("         可稍后手动删除：{0}" -f $WorkDir) -ForegroundColor DarkGray
+    }
 }
 
 Step 5 "完成"
