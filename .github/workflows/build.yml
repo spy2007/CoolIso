@@ -68,7 +68,11 @@ jobs:
       - name: Build portable package
         shell: pwsh
         run: |
-          ./build/Build-Portable.ps1 -Version ${{ github.ref_type == 'tag' && github.ref_name || '1.1.0' }}
+          # tag 形如 v1.1.0，发布包与 release 附件统一用去掉前缀的 1.1.0
+          $version = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}' } else { '1.1.0' }
+          $version = $version -replace '^[vV]', ''
+          Write-Host "版本: $version"
+          ./build/Build-Portable.ps1 -Version $version
 
       - name: Verify GUI can start
         shell: pwsh
