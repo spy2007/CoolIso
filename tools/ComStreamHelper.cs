@@ -1,4 +1,4 @@
-// ISO Splitter - Windows 镜像分卷分盘工具
+﻿// ISO Splitter - Windows 镜像分卷分盘工具
 // Copyright (c) 2026 ISO Splitter contributors
 // SPDX-License-Identifier: MIT
 //
@@ -29,7 +29,13 @@ public static class ComStreamHelper
         try
         {
             Guid iid = typeof(IStream).GUID;
+            // .NET Framework 的签名是 ref Guid，.NET 5+ 是 in Guid。
+            // ref 传给 in 参数在语义上等价，但新编译器会报 CS9191 警告，
+            // 而 Add-Type 把警告当错误（CI 里就是这样失败的）。
+            // 这里用不带编号的 disable：旧编译器不认识 9191 这个编号，会再报一次错。
+#pragma warning disable
             int hr = Marshal.QueryInterface(pUnk, ref iid, out pStream);
+#pragma warning restore
             if (hr != 0) throw new COMException("QueryInterface(IStream) 失败", hr);
 
             IStream stream = (IStream)Marshal.GetObjectForIUnknown(pStream);
