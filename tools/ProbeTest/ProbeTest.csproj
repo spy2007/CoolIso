@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>CoolIso.ProbeTest</RootNamespace>
+    <AssemblyName>ProbeTest</AssemblyName>
+  </PropertyGroup>
+
+  <!-- 只链接探测逻辑本身，不引用整个 WinUI 应用 -->
+  <ItemGroup>
+    <Compile Include="..\..\src\CoolIso.App\Services\IsoProbe.cs" Link="IsoProbe.cs" />
+  </ItemGroup>
+
+</Project>

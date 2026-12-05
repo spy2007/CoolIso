@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CoolIso · WinUI3 界面方向</title>
+<style>
+  :root {
+    --text: #1a1a1a;
+    --text2: #3c4859;
+    --accent: #005fb8;
+    --stroke: rgba(0,0,0,.07);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(1100px 700px at 8% 4%, #ffffffcc, transparent 60%),
+      radial-gradient(900px 700px at 96% 100%, #7e6b9a55, transparent 62%),
+      linear-gradient(135deg, #8fa6c4, #a7b6ce 35%, #c9b9c8 68%, #d8c6b8);
+    min-height: 100vh;
+    padding: 44px 28px 72px;
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  header h1 { font-size: 30px; font-weight: 600; margin: 0 0 8px; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--text2); font-size: 14px; }
+  .note {
+    margin: 22px 0 34px; padding: 14px 16px; border-radius: 8px;
+    background: rgba(255,255,255,.62); border: 1px solid var(--stroke);
+    font-size: 13px; color: var(--text2); line-height: 1.75;
+  }
+  .note strong { color: var(--text); }
+  h2.sec {
+    font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+    color: #2b3847; margin: 40px 0 16px;
+  }
+  h2.sec:first-of-type { margin-top: 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  figure { margin: 0; }
+  figcaption { margin: 0 0 10px; display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+  .badge {
+    font-size: 11px; font-weight: 600; color: #fff; background: var(--accent);
+    border-radius: 4px; padding: 2px 7px; letter-spacing: .02em;
+  }
+  .name { font-size: 15.5px; font-weight: 600; }
+  .desc { font-size: 12.5px; color: var(--text2); line-height: 1.65; margin-top: 4px; }
+  .shot {
+    display: block; width: 100%; border-radius: 10px; cursor: zoom-in;
+    box-shadow: 0 10px 26px rgba(20,30,45,.20);
+    border: 1px solid rgba(0,0,0,.09);
+  }
+  .tabs { display: flex; gap: 6px; margin-top: 10px; }
+  .tabs button {
+    font: inherit; font-size: 12.5px; padding: 5px 12px; border-radius: 999px;
+    border: 1px solid rgba(0,0,0,.10); background: rgba(255,255,255,.55);
+    color: #24303f; cursor: pointer;
+  }
+  .tabs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .legend { margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .legend section {
+    background: rgba(255,255,255,.58); border: 1px solid var(--stroke);
+    border-radius: 10px; padding: 16px 18px;
+  }
+  .legend h3 { font-size: 13.5px; margin: 0 0 9px; }
+  .legend p, .legend li { font-size: 12.5px; color: var(--text2); line-height: 1.75; margin: 0; }
+  .legend ul { margin: 0; padding-left: 18px; }
+  code {
+    font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px;
+    background: rgba(0,0,0,.055); padding: 1px 5px; border-radius: 3px;
+  }
+  #zoom {
+    position: fixed; inset: 0; background: rgba(15,18,24,.88); display: none;
+    place-items: center; padding: 28px; z-index: 99; cursor: zoom-out;
+  }
+  #zoom img { max-width: 100%; max-height: 100%; border-radius: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>CoolIso · WinUI3 界面方向</h1>
+    <p>已选定 <strong>B + D</strong>：设置页原地切换成任务面板，全程一个窗口。</p>
+  </header>
+
+  <div class="note">
+    稿子按 WinUI3 语法绘制：32px 自绘标题栏、8px 窗口圆角、半透明卡片、Segoe UI Variable 字阶、
+    强调色 <code>#005FB8</code>（深色 <code>#60CDFF</code>），窗口底色模拟 Mica 透出壁纸。
+    每张图可点开看原尺寸。
+  </div>
+
+  <h2 class="sec">选定方向 · 四态</h2>
+  <div class="grid">
+    <figure>
+      <figcaption>
+        <span class="badge">① 待机</span><span class="name">设置页</span>
+      </figcaption>
+      <div class="desc" style="margin-bottom:10px">三张设置卡 + 底部常驻命令栏；产物预览在下方，给「会生成什么」一个具体预期。</div>
+      <img class="shot" src="draft-e-light.png" alt="待机态">
+      <div class="tabs">
+        <button aria-pressed="true" data-src="draft-e-light.png">浅色</button>
+        <button aria-pressed="false" data-src="draft-e-dark.png">深色</button>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>
+        <span class="badge">② 运行</span><span class="name">任务面板</span>
+      </figcaption>
+      <div class="desc" style="margin-bottom:10px">左栏百分比 + 阶段清单 + 计时，右栏产物进度 + 可折叠日志；点「开始拆分」后原地切换。</div>
+      <img class="shot" src="draft-d-light.png" alt="运行态">
+      <div class="tabs">
+        <button aria-pressed="true" data-src="draft-d-light.png">浅色</button>
+        <button aria-pressed="false" data-src="draft-d-dark.png">深色</button>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>
+        <span class="badge">③ 完成</span><span class="name">结果 + 自检</span>
+      </figcaption>
+      <div class="desc" style="margin-bottom:10px">产物清单、下一步装系统引导，右侧把 UDF / BIOS / EFI / 体积四项自检结果摊开。</div>
+      <img class="shot" src="draft-f-light.png" alt="完成态">
+      <div class="tabs">
+        <button aria-pressed="true" data-src="draft-f-light.png">浅色</button>
+        <button aria-pressed="false" data-src="draft-f-dark.png">深色</button>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption>
+        <span class="badge">④ 失败</span><span class="name">错误定位</span>
+      </figcaption>
+      <div class="desc" style="margin-bottom:10px">原因（含错误码）、已完成到哪一步、中间文件是否保留，日志自动展开并高亮错误行。</div>
+      <img class="shot" src="draft-g-light.png" alt="失败态">
+      <div class="tabs">
+        <button aria-pressed="true" data-src="draft-g-light.png">浅色</button>
+        <button aria-pressed="false" data-src="draft-g-dark.png">深色</button>
+      </div>
+    </figure>
+  </div>
+
+  <h2 class="sec">其他候选方向（供回顾）</h2>
+  <div class="grid">
+    <figure>
+      <figcaption><span class="badge" style="background:#6b7684">A</span><span class="name">导航式 NavigationView</span></figcaption>
+      <div class="desc" style="margin-bottom:10px">左 240px 导航 + 设置卡片。以后要加「历史任务 / 校验产物 / 设置」时最顺。</div>
+      <img class="shot" src="draft-a-light.png" alt="A 方向">
+      <div class="tabs">
+        <button aria-pressed="true" data-src="draft-a-light.png">浅色</button>
+        <button aria-pressed="false" data-src="draft-a-dark.png">深色</button>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption><span class="badge" style="background:#6b7684">B</span><span class="name">单页设置式 Settings</span></figcaption>
+      <div class="desc" style="margin-bottom:10px">选定方向的待机页原型，比 E 多一行「预计产出」说明，尺寸更紧凑。</div>
+      <img class="shot" src="draft-b-light.png" alt="B 方向">
+      <div class="tabs">
+        <button aria-pressed="true" data-src="draft-b-light.png">浅色</button>
+        <button aria-pressed="false" data-src="draft-b-dark.png">深色</button>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption><span class="badge" style="background:#6b7684">C</span><span class="name">向导式 Wizard</span></figcaption>
+      <div class="desc" style="margin-bottom:10px">步骤导轨 + 单卡片，三步走完。参数多、需要逐条解释时才值得。</div>
+      <img class="shot" src="draft-c-light.png" alt="C 方向">
+      <div class="tabs">
+        <button aria-pressed="true" data-src="draft-c-light.png">浅色</button>
+        <button aria-pressed="false" data-src="draft-c-dark.png">深色</button>
+      </div>
+    </figure>
+
+    <figure>
+      <figcaption><span class="badge" style="background:#6b7684">D</span><span class="name">任务面板（深色示例）</span></figcaption>
+      <div class="desc" style="margin-bottom:10px">同一张运行态，深色版本；用于确认深色主题下进度与日志的可读性。</div>
+      <img class="shot" src="draft-d-dark.png" alt="D 方向 深色">
+      <div class="tabs">
+        <button aria-pressed="true" data-src="draft-d-dark.png">深色</button>
+        <button aria-pressed="false" data-src="draft-d-light.png">浅色</button>
+      </div>
+    </figure>
+  </div>
+
+  <div class="legend">
+    <section>
+      <h3>共同的 WinUI3 语言</h3>
+      <ul>
+        <li>字体 Segoe UI Variable，28 / 20 / 16 / 14 / 12 字阶</li>
+        <li>窗口 8px 圆角 · 卡片 6–8px · 控件 4px · 胶囊 10px</li>
+        <li>Light <code>#005FB8</code> · Dark <code>#60CDFF</code></li>
+        <li>卡片 <code>#B3FFFFFF</code> + 1px <code>#0F000000</code> 描边</li>
+        <li>Mica 观感：<code>#D9F3F3F3</code> 透出壁纸模糊色</li>
+        <li>间距：外边距 28–36 · 卡片间 8 · 组间 16–24</li>
+      </ul>
+    </section>
+    <section>
+      <h3>刻意避开的「旧窗口感」</h3>
+      <ul>
+        <li>菜单栏、工具条、状态栏三段式</li>
+        <li>GroupBox 凹陷边框、灰底表单网格</li>
+        <li>系统默认按钮的凹凸渐变</li>
+        <li>满屏密集控件；改为按状态出现</li>
+        <li>弹窗套弹窗；改为同页切换与就地提示</li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<div id="zoom"><img alt=""></div>
+
+<script>
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    tabs.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      tabs.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', 'false'); });
+      b.setAttribute('aria-pressed', 'true');
+      tabs.closest('figure').querySelector('.shot').src = b.dataset.src;
+    });
+  });
+
+  var zoom = document.getElementById('zoom');
+  var zoomImg = zoom.querySelector('img');
+  document.querySelectorAll('.shot').forEach(function (img) {
+    img.addEventListener('click', function () {
+      zoomImg.src = img.src;
+      zoom.style.display = 'grid';
+    });
+  });
+  zoom.addEventListener('click', function () { zoom.style.display = 'none'; });
+</script>
+</body>
+</html>

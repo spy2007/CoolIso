@@ -1,0 +1,211 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="CoolIso.App.Views.IdleView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:CoolIso.App.ViewModels"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d"
+    d:DataType="vm:MainViewModel">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="56" />
+        </Grid.RowDefinitions>
+
+        <!-- ═══════════ 内容 ═══════════ -->
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel MaxWidth="720" HorizontalAlignment="Center" Margin="0,26,0,8">
+
+                <TextBlock Style="{StaticResource S_Display}" Text="拆分 Windows 镜像" />
+                <TextBlock Style="{StaticResource S_Caption}" Margin="0,6,0,0"
+                           TextWrapping="Wrap"
+                           Text="选择官方 ISO 与输出位置，工具会按单盘容量自动切成多张可启动光盘" />
+
+                <!-- 管理员提示条 -->
+                <Border x:Name="AdminBar" Style="{StaticResource S_InfoBar}" Margin="0,18,0,0"
+                        Visibility="Collapsed">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource S_Icon}" FontSize="14"
+                                   Foreground="{ThemeResource C_Warning}" Text="&#xE7BA;"
+                                   Margin="0,0,10,0" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource S_Body}"
+                                   VerticalAlignment="Center"
+                                   Text="当前不是管理员，挂载镜像与 DISM 会失败" />
+                        <Button Grid.Column="2" Style="{StaticResource S_SubtleButton}"
+                                Content="重启并提权" Click="OnRelaunchElevated" />
+                    </Grid>
+                </Border>
+
+                <!-- ① 源镜像 -->
+                <Border Style="{StaticResource S_SettingsCard}" Margin="0,14,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource S_IconSecondary}" Text="&#xE8B7;"
+                                   Margin="0,0,14,0" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource S_Body}" Text="Windows 官方镜像" />
+                            <TextBlock Style="{StaticResource S_Caption}" Margin="0,2,0,0"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{x:Bind Vm.IsoSummaryBrush, Mode=OneWay}"
+                                       Text="{x:Bind Vm.IsoSummary, Mode=OneWay}" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Style="{StaticResource S_SecondaryButton}"
+                                Content="浏览…" Width="88" VerticalAlignment="Center"
+                                Click="OnBrowseIso" />
+                    </Grid>
+                </Border>
+
+                <!-- ② 输出位置 -->
+                <Border Style="{StaticResource S_SettingsCard}" Margin="0,8,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource S_IconSecondary}" Text="&#xE8E5;"
+                                   Margin="0,0,14,0" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource S_Body}" Text="输出位置" />
+                            <TextBlock Style="{StaticResource S_Caption}" Margin="0,2,0,0"
+                                       TextTrimming="CharacterEllipsis"
+                                       Text="{x:Bind Vm.OutputSummary, Mode=OneWay}" />
+                        </StackPanel>
+                        <Button Grid.Column="2" Style="{StaticResource S_SecondaryButton}"
+                                Content="浏览…" Width="88" VerticalAlignment="Center"
+                                Click="OnBrowseOutput" />
+                    </Grid>
+                </Border>
+
+                <!-- ③ 单盘上限 -->
+                <Border Style="{StaticResource S_SettingsCard}" Margin="0,8,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Style="{StaticResource S_IconSecondary}" Text="&#xEC4A;"
+                                   Margin="0,0,14,0" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource S_Body}" Text="单盘上限" />
+                            <TextBlock Style="{StaticResource S_Caption}" Margin="0,2,0,0"
+                                       TextWrapping="Wrap"
+                                       Text="DVD-R 可用 4.38 GiB；单个分卷受 ISO9660 限制不超过 4.00 GiB" />
+                        </StackPanel>
+                        <Border Grid.Column="2" Style="{StaticResource S_SegmentedHost}"
+                                VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="Seg400" Style="{StaticResource S_SegmentRadio}"
+                                             Content="4.00" GroupName="DiscSize"
+                                             Checked="OnDiscSizeChecked" Tag="4.00" />
+                                <RadioButton x:Name="Seg438" Style="{StaticResource S_SegmentRadio}"
+                                             Content="4.38" GroupName="DiscSize"
+                                             Checked="OnDiscSizeChecked" Tag="4.38" IsChecked="True" />
+                                <RadioButton x:Name="SegCustom" Style="{StaticResource S_SegmentRadio}"
+                                             Content="自定义" GroupName="DiscSize"
+                                             Checked="OnDiscSizeChecked" Tag="custom" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- 预计产出 -->
+                <TextBlock Style="{StaticResource S_H3}" Text="预计产出" Margin="2,18,0,0" />
+                <Border Style="{StaticResource S_Card}" Margin="0,8,0,0" Padding="0">
+                    <StackPanel>
+                        <Grid Height="36" Margin="16,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="26" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource S_CaptionStrong}" Text="1"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Style="{StaticResource S_Body}"
+                                       Text="disc1.iso" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Style="{StaticResource S_Caption}"
+                                       Text="含引导 + install.swm" VerticalAlignment="Center" />
+                        </Grid>
+                        <Rectangle Style="{StaticResource S_Divider}" />
+                        <Grid Height="36" Margin="16,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="26" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource S_CaptionStrong}" Text="2"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Style="{StaticResource S_Body}"
+                                       Text="disc2.iso" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Style="{StaticResource S_Caption}"
+                                       Text="含引导 + install2.swm" VerticalAlignment="Center" />
+                        </Grid>
+                        <Rectangle Style="{StaticResource S_Divider}" />
+                        <Grid Height="36" Margin="16,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="26" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource S_CaptionStrong}" Text="…"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Style="{StaticResource S_Body}"
+                                       Text="按分卷数自动扩展" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Style="{StaticResource S_Caption}"
+                                       Text="{x:Bind Vm.EstimateText, Mode=OneWay}"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 保留中间文件 -->
+                <CheckBox Content="保留中间文件（_work），便于失败后排查"
+                          Margin="0,14,0,0" FontSize="13"
+                          IsChecked="{x:Bind Vm.KeepWork, Mode=TwoWay}" />
+
+                <StackPanel Orientation="Horizontal" Margin="2,10,0,0">
+                    <TextBlock Style="{StaticResource S_IconSecondary}" FontSize="12"
+                               Text="&#xE946;" Margin="0,0,6,0" />
+                    <TextBlock Style="{StaticResource S_Caption}" VerticalAlignment="Center"
+                               Text="产物与官方 ISO 同构，BIOS 与 UEFI 双固件可用" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ═══════════ 底部命令栏 ═══════════ -->
+        <Border Grid.Row="1" Background="{ThemeResource C_CardBg}"
+                BorderBrush="{ThemeResource C_Divider}" BorderThickness="0,1,0,0">
+            <Grid Margin="28,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Style="{StaticResource S_Caption}" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
+                           Text="{x:Bind Vm.EstimateText, Mode=OneWay}" />
+                <Button Grid.Column="1" Style="{StaticResource S_SecondaryButton}"
+                        Content="安装说明" Width="96" Margin="0,0,10,0"
+                        VerticalAlignment="Center" Click="OnShowHelp" />
+                <Button Grid.Column="2" Style="{StaticResource S_AccentButton}"
+                        Content="开始拆分" Padding="28,0" VerticalAlignment="Center"
+                        IsEnabled="{x:Bind Vm.CanStart, Mode=OneWay}"
+                        Click="OnStart" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

@@ -32,8 +32,21 @@
 
 ## 快速开始
 
+### 图形界面（推荐）
+
+双击 `CoolIso.exe`，三步即可：
+
+1. **Windows 官方镜像** → 浏览… 选 `.iso`
+2. **输出位置** → 浏览… 选目录
+3. **单盘上限**（默认 4.38 GiB = 单层 DVD-R）→ 点「开始拆分」
+
+首次运行会请求管理员权限。界面用 WinUI3 实现，运行中可看阶段进度、产物与实时日志，
+完成后给出自检结果与装系统引导。
+
+### 命令行
+
 ```powershell
-# 便携版：双击 开始.cmd，按提示输入路径
+# 便携版脚本：双击 开始.cmd，按提示输入路径
 # 或直接用 PowerShell（需管理员权限）
 .\Build-SplitDiscs.ps1 -SourceIso "D:\win10.iso" -OutputDir "D:\out"
 ```
@@ -128,15 +141,23 @@ Hyper-V Gen2 无法引导任何 ISO（连微软官方 ISO 都失败），均属�
 
 - Windows 10 / 11 x64
 - **管理员权限**（挂载 ISO、调用 DISM）
-- PowerShell 5.1（Windows 自带）
-- 无需安装 .NET、无需第三方工具
+
+**图形界面版**：无需安装 .NET、无需安装 Windows App SDK —— 运行时随包携带（自包含发布）。
+
+**命令行版**：只需 Windows 自带的 PowerShell 5.1。
 
 全部依赖都是 Windows 内置组件：`Dism.exe`、`IMAPI2FS`（COM）、PowerShell。
 
 ## 项目结构
 
 ```
-├── tools/                  核心脚本
+├── src/CoolIso.App/        WinUI3 图形界面（C#）
+│   ├── Views/              四态视图：待机 / 运行 / 完成 / 失败
+│   ├── ViewModels/         状态机与数据绑定
+│   ├── Services/           脚本驱动、事件解析、ISO 探测、提权
+│   ├── Themes/             设计令牌与控件样式（浅色/深色）
+│   └── DemoData.cs         --demo 截图/布局验证用
+├── tools/                  核心脚本（GUI 与命令行共用）
 │   ├── Build-SplitDiscs.ps1      主入口（6 步流程）
 │   ├── Build-UdfDualBoot.ps1     IMAPI2 生成 UDF + 补 EFI 引导项
 │   ├── New-UdfIso.ps1            纯 IMAPI2 UDF 生成
@@ -145,15 +166,36 @@ Hyper-V Gen2 无法引导任何 ISO（连微软官方 ISO 都失败），均属�
 │   ├── 收集分卷_GBK.cmd           同上，GBK 编码（打包用）
 │   └── DiscProbe/                构建与校验工具
 ├── build/
-│   └── Build-Portable.ps1   生成便携版发布包
+│   └── Build-Portable.ps1   生成便携版发布包（GUI + 脚本版）
 ├── docs/
 │   ├── PDR.md               设计文档：技术发现、坑位、决策
-│   └── ROUTE-CHANGE.md      路线变更说明
+│   ├── ROUTE-CHANGE.md      路线变更说明
+│   └── ui-mockups/          界面设计稿与渲染/校验脚本
 └── legacy/                  历史代码（旧 WPF 界面 + 第三方 PE 路线）
 ```
 
 `legacy/` 里是早期基于第三方 PE 自动装机的实现（C# WPF 界面），
 已被当前路线取代，仅作存档保留。相关第三方许可说明见 `legacy/NOTICE-FirPE.md`。
+
+## 界面设计
+
+界面走 WinUI3 原生风格：32px 自绘标题栏、8px 窗口圆角、半透明卡片、
+Segoe UI Variable 字阶、Mica 材质，浅色/深色双主题。
+
+同一个窗口内四态切换，不跳转、不弹二级窗：
+
+| 态 | 内容 |
+|---|---|
+| 待机 | 三张设置卡 + 底部命令栏 + 产物预览 |
+| 运行 | 左：百分比 / 阶段清单 / 计时；右：产物进度 + 实时日志 |
+| 完成 | 产物清单 + 下一步装系统引导 + UDF/BIOS/EFI/体积四项自检 |
+| 失败 | 原因（含错误码）、卡在哪一步、中间文件是否保留、日志高亮 |
+
+设计稿与渲染脚本见 [docs/ui-mockups](docs/ui-mockups/README.md)。
+
+## 更新日志
+
+见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 已知限制
 

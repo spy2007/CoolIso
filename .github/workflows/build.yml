@@ -15,6 +15,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
       - name: Check PowerShell syntax
         shell: pwsh
         run: |
@@ -63,7 +68,31 @@ jobs:
       - name: Build portable package
         shell: pwsh
         run: |
-          ./build/Build-Portable.ps1 -Version ${{ github.ref_type == 'tag' && github.ref_name || '1.0.0' }}
+          ./build/Build-Portable.ps1 -Version ${{ github.ref_type == 'tag' && github.ref_name || '1.1.0' }}
+
+      - name: Verify GUI can start
+        shell: pwsh
+        run: |
+          # 自包含发布必须能独立启动：跑 --demo 走一遍窗口创建，确认不依赖缺失的运行时。
+          # 注意必须重定向输出：GUI 进程若继承 step 的 stdout 管道并保持存活，
+          # 管道永不关闭，runner 会一直等到超时。
+          $exe = (Resolve-Path 'dist/CoolIso/CoolIso.exe').Path
+          $out = Join-Path $env:TEMP 'cooliso-out.txt'
+          $err = Join-Path $env:TEMP 'cooliso-err.txt'
+
+          $p = Start-Process $exe -ArgumentList '--demo=idle' -PassThru `
+                 -RedirectStandardOutput $out -RedirectStandardError $err
+          Start-Sleep -Seconds 12
+
+          if ($p.HasExited) {
+            Write-Host "::error::GUI 启动后立即退出，退出码 $($p.ExitCode)"
+            if (Test-Path $err) { Get-Content $err | Select-Object -First 30 }
+            exit 1
+          }
+
+          Write-Host "GUI 启动正常（进程存活 12 秒）"
+          $p.Kill()
+          $p.WaitForExit(5000) | Out-Null
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

@@ -24,6 +24,8 @@ NuGet/
 # ── 用户素材（不进仓库）──
 素材库/
 assets/
+# 但应用自带的图标是构建必需的，必须保留
+!src/CoolIso.App/Assets/
 
 # ── 临时 ──
 *.log

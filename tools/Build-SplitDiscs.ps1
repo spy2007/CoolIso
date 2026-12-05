@@ -31,6 +31,34 @@ param(
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 
+# ───────────────────── UI 事件通道 ─────────────────────
+# 设置 COOLISO_EVENT_STREAM=1 时，额外向 stdout 输出结构化事件行：
+#     ##COOLISO##{"kind":"stage","id":"split","status":"running"}
+# WinUI3 界面据此精确显示进度；直接跑脚本时（控制台用法）完全不受影响。
+$script:UiEvents = ($env:COOLISO_EVENT_STREAM -eq '1')
+
+function Emit {
+    param([hashtable]$Payload)
+    if (-not $script:UiEvents) { return }
+    $line = '##COOLISO##' + ($Payload | ConvertTo-Json -Compress -Depth 4)
+    [Console]::Out.WriteLine($line)
+    [Console]::Out.Flush()
+}
+
+function Stage {
+    param([string]$Id, [string]$Status, [string]$Text)
+    $p = @{ kind = 'stage'; id = $Id; status = $Status }
+    if ($Text) { $p.text = $Text }
+    Emit $p
+}
+
+function Progress {
+    param([double]$Percent, [string]$Text)
+    $p = @{ kind = 'progress'; percent = [Math]::Round($Percent, 1) }
+    if ($Text) { $p.text = $Text }
+    Emit $p
+}
+
 function Step($n, $msg) {
     Write-Host ""
     Write-Host "=== [$n] $msg ===" -ForegroundColor Cyan
@@ -50,8 +78,14 @@ Write-Host "  输出目录 : $OutputDir"
 Write-Host "  工作目录 : $WorkDir"
 Write-Host "  单盘上限 : $DiscSizeGiB GiB"
 
+if ($script:UiEvents) {
+    try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+    Progress 1 '准备中'
+}
+
 # ───────────────────────── 1. 挂载源 ISO ─────────────────────────
 Step 1 "挂载源 ISO"
+Stage 'mount' 'running'
 $iso = $null
 try {
     # Mount-DiskImage 必须在当前进程完成（子进程会被沙箱拒绝）
@@ -63,9 +97,13 @@ try {
     if (-not $drive) { throw "挂载后未获得盘符" }
     $srcRoot = "${drive}:\"
     Write-Host "  挂载为 ${drive}:  ($($vol.FileSystem))"
+    Stage 'mount' 'done' "挂载为 ${drive}:"
+    Progress 6 '挂载完成'
 
     # ───────────────────────── 2. 拆分 install.wim ─────────────────────────
     Step 2 "拆分 sources\install.wim"
+    Stage 'split' 'running'
+    Progress 10 '拆分 install.wim'
 
     $wimPath = $null
     foreach ($n in @('install.wim', 'install.esd')) {
@@ -136,8 +174,12 @@ try {
     Write-Host ("  产出 {0} 个分卷:" -f $swms.Count)
     $swms | ForEach-Object { Write-Host ("    {0,-16} {1,8:N1} MiB" -f $_.Name, ($_.Length / 1MB)) }
 
+    Stage 'split' 'done' ("产出 {0} 个分卷" -f $swms.Count)
+    Progress 40 '分卷拆分完成'
+
     # 核算
     Step 3 "体积核算"
+    Stage 'verify' 'running'
     $discLimit = [long]($DiscSizeGiB * 1GB)
     $overflow = $false
     for ($i = 0; $i -lt $swms.Count; $i++) {
@@ -149,8 +191,13 @@ try {
     }
     if ($overflow) { throw "有盘超过单盘上限，请增大 -DiscSizeGiB 或减小 -FileSizeMiB" }
 
+    Stage 'verify' 'done' '全部在单盘上限内'
+    Progress 45 '体积核算通过'
+
     # ───────────────────────── 3-6. 逐盘生成 ─────────────────────────
     Step 4 "为每个分卷生成 UEFI 可引导 UDF ISO"
+    Stage 'build' 'running'
+    Progress 46 '生成可引导 ISO'
 
     # 源 ISO 的 BIOS 引导映像 = boot\etfsboot.com（实测与 El Torito 记录逐字节相同）
     $bootImg = Join-Path $srcRoot 'boot\etfsboot.com'
@@ -176,6 +223,13 @@ try {
 
         Write-Host ""
         Write-Host "  --- disc$discNo / $($swms.Count) -> $outIso ---" -ForegroundColor Yellow
+
+        # 产物在 UI 里先以「写入中」出现，完成后补上大小
+        $discPercent = 46 + [int](48 * ($i / [double]$swms.Count))
+        Emit @{ kind = 'disc'; index = $discNo; name = ("disc{0}.iso" -f $discNo)
+                status = 'running'; percent = $discPercent
+                text = ("放入 {0}" -f $swms[$i].Name) }
+        Progress $discPercent ("生成 disc{0}/{1}" -f $discNo, $swms.Count)
 
         # 清理暂存
         if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
@@ -255,8 +309,29 @@ try {
         if (-not (Test-Path -LiteralPath $outIso)) { throw "disc$discNo 生成失败" }
         Write-Host ("    完成: {0:N1} MiB" -f ((Get-Item -LiteralPath $outIso).Length / 1MB))
 
+        Emit @{ kind = 'disc'; index = $discNo; name = ("disc{0}.iso" -f $discNo)
+                status = 'done'; percent = 100
+                size = (Get-Item -LiteralPath $outIso).Length }
+
         if (-not $KeepWork) { Remove-Item -Recurse -Force $staging -ErrorAction SilentlyContinue }
     }
+
+    Stage 'build' 'done' ("生成 {0} 张盘" -f $swms.Count)
+}
+catch {
+    # 把失败原因与 HRESULT 一起抛给 UI（DISM 的空间不足等常见错误都有明确码）
+    $msg = $_.Exception.Message
+    $code = ''
+    if ($_.Exception -is [System.ComponentModel.Win32Exception]) {
+        $code = '0x{0:X8}' -f $_.Exception.NativeErrorCode
+    }
+    elseif ($msg -match '0x[0-9A-Fa-f]{8}') {
+        $code = $Matches[0]
+    }
+    Emit @{ kind = 'error'; text = $msg; code = $code }
+    Write-Host ""
+    Write-Host "[失败] $msg" -ForegroundColor Red
+    throw
 }
 finally {
     if ($iso) { Dismount-DiskImage -ImagePath $SourceIso -ErrorAction SilentlyContinue }
@@ -271,3 +346,7 @@ Get-ChildItem $OutputDir -Filter '*.iso' | Sort-Object Name |
     ForEach-Object { Write-Host ("  {0,-14} {1,8:N1} MiB" -f $_.Name, ($_.Length / 1MB)) }
 Write-Host ""
 Write-Host "输出目录: $OutputDir"
+
+Stage 'finish' 'done' '全部完成'
+Progress 100 '完成'
+Emit @{ kind = 'done'; percent = 100; text = $OutputDir }

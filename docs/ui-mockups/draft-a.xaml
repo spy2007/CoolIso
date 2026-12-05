@@ -1,0 +1,224 @@
+<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Background="{DynamicResource WindowFill}">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="32"/>
+      <RowDefinition Height="*"/>
+    </Grid.RowDefinitions>
+
+    <!-- ============ 标题栏 ============ -->
+    <Grid Grid.Row="0" Background="{DynamicResource TitleBarFill}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*"/>
+        <ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
+        <!-- 光盘图标：圆形 + 内孔 -->
+        <Grid Width="14" Height="14" Margin="0,0,8,0">
+          <Ellipse Stroke="{DynamicResource Accent}" StrokeThickness="1.6"/>
+          <Ellipse Width="4" Height="4" Fill="{DynamicResource Accent}"/>
+        </Grid>
+        <TextBlock Style="{DynamicResource TitleBarText}" Text="CoolIso · 镜像分卷分盘"/>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal">
+        <Button Style="{DynamicResource CaptionButton}" Content="&#xE921;"/>
+        <Button Style="{DynamicResource CaptionButton}" Content="&#xE922;"/>
+        <Button Style="{DynamicResource CloseButton}" Content="&#xE8BB;"/>
+      </StackPanel>
+    </Grid>
+
+    <!-- ============ 主体：左导航 + 内容 ============ -->
+    <Grid Grid.Row="1">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="240"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+
+      <!-- 左导航 -->
+      <Border Background="{DynamicResource NavBg}">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+          </Grid.RowDefinitions>
+
+          <StackPanel Grid.Row="0" Margin="0,10,0,6">
+            <!-- 选中项 -->
+            <Border Style="{DynamicResource NavItemSelected}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Style="{DynamicResource NavIndicator}" Margin="0,0,10,0"/>
+                <TextBlock Grid.Column="1" Style="{DynamicResource IconAccent}" Text="&#xE8B7;" Margin="0,0,12,0"/>
+                <TextBlock Grid.Column="2" Style="{DynamicResource Body}" FontWeight="SemiBold"
+                           Text="拆分镜像" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+
+            <Border Style="{DynamicResource NavItem}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="3" Margin="0,0,10,0"/>
+                <TextBlock Grid.Column="1" Style="{DynamicResource IconSecondary}" Text="&#xE73E;" Margin="0,0,12,0"/>
+                <TextBlock Grid.Column="2" Style="{DynamicResource BodySecondary}" Text="校验产物" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+
+            <Border Style="{DynamicResource NavItem}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="3" Margin="0,0,10,0"/>
+                <TextBlock Grid.Column="1" Style="{DynamicResource IconSecondary}" Text="&#xE8A5;" Margin="0,0,12,0"/>
+                <TextBlock Grid.Column="2" Style="{DynamicResource BodySecondary}" Text="安装说明" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+
+            <Rectangle Style="{DynamicResource Divider}" Margin="16,8"/>
+            <TextBlock Style="{DynamicResource Caption}" Text="历史任务" Margin="18,4,0,4"/>
+
+            <Border Style="{DynamicResource NavItem}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="3" Margin="0,0,10,0"/>
+                <TextBlock Grid.Column="1" Style="{DynamicResource IconSecondary}" Text="&#xE81C;" Margin="0,0,12,0"/>
+                <TextBlock Grid.Column="2" Style="{DynamicResource BodySecondary}" Text="Win11 23H2 · 3 张" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"/>
+              </Grid>
+            </Border>
+          </StackPanel>
+
+          <!-- 底部设置 -->
+          <StackPanel Grid.Row="2" Margin="0,0,0,10">
+            <Rectangle Style="{DynamicResource Divider}" Margin="16,0,16,8"/>
+            <Border Style="{DynamicResource NavItem}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Width="3" Margin="0,0,10,0"/>
+                <TextBlock Grid.Column="1" Style="{DynamicResource IconSecondary}" Text="&#xE713;" Margin="0,0,12,0"/>
+                <TextBlock Grid.Column="2" Style="{DynamicResource BodySecondary}" Text="设置" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- 内容区 -->
+      <Grid Grid.Column="1">
+        <StackPanel Margin="36,28,36,24">
+          <TextBlock Style="{DynamicResource Display}" Text="拆分镜像"/>
+          <TextBlock Style="{DynamicResource Caption}" Margin="0,6,0,0"
+                     Text="把官方 ISO 拆成多张装得下 DVD 的可启动镜像"/>
+
+          <!-- 管理员提示条 -->
+          <Border Style="{DynamicResource InfoBar}" Margin="0,20,0,0">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <TextBlock Style="{DynamicResource Icon}" Text="&#xE7BA;" Foreground="{DynamicResource Warning}" Margin="0,0,10,0"/>
+              <TextBlock Grid.Column="1" Style="{DynamicResource Body}" Text="需要管理员权限（挂载镜像 / 调用 DISM）"
+                         VerticalAlignment="Center"/>
+              <Button Grid.Column="2" Style="{DynamicResource SubtleButton}" Content="以管理员身份重启"/>
+            </Grid>
+          </Border>
+
+          <!-- 源镜像 -->
+          <Border Style="{DynamicResource SettingsCard}" Margin="0,16,0,0">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Style="{DynamicResource SettingsCardTitle}" Text="Windows 官方镜像"/>
+                <TextBlock Style="{DynamicResource SettingsCardDesc}"
+                           Text="D:\ISO\Win11_23H2_x64.iso · 5.2 GB · install.wim"/>
+              </StackPanel>
+              <Button Grid.Column="1" Style="{DynamicResource SecondaryButton}" Content="选择文件…" Width="112"
+                      VerticalAlignment="Center"/>
+            </Grid>
+          </Border>
+
+          <!-- 输出位置 -->
+          <Border Style="{DynamicResource SettingsCard}" Margin="0,8,0,0">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Style="{DynamicResource SettingsCardTitle}" Text="输出位置"/>
+                <TextBlock Style="{DynamicResource SettingsCardDesc}"
+                           Text="D:\CoolIso-输出 · 可用 128.4 GB"/>
+              </StackPanel>
+              <Button Grid.Column="1" Style="{DynamicResource SecondaryButton}" Content="选择文件夹…" Width="112"
+                      VerticalAlignment="Center"/>
+            </Grid>
+          </Border>
+
+          <!-- 参数 -->
+          <Border Style="{DynamicResource SettingsCard}" Margin="0,8,0,0">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+              </Grid.ColumnDefinitions>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Style="{DynamicResource SettingsCardTitle}" Text="单盘上限"/>
+                <TextBlock Style="{DynamicResource SettingsCardDesc}"
+                           Text="单个分卷受 ISO9660 限制，不超过 4.00 GiB"/>
+              </StackPanel>
+              <Border Grid.Column="1" Style="{DynamicResource SegmentedHost}" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                  <Border Style="{DynamicResource SegmentOn}">
+                    <TextBlock Style="{DynamicResource Body}" FontSize="13" Text="4.00 GiB"/>
+                  </Border>
+                  <Border Style="{DynamicResource Segment}">
+                    <TextBlock Style="{DynamicResource BodySecondary}" FontSize="13" Text="4.38 GiB"/>
+                  </Border>
+                  <Border Style="{DynamicResource Segment}">
+                    <TextBlock Style="{DynamicResource BodySecondary}" FontSize="13" Text="自定义"/>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </Grid>
+          </Border>
+
+          <!-- 命令栏 -->
+          <Grid Margin="0,24,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Button Style="{DynamicResource AccentButton}" Content="开始拆分" Height="36" Padding="28,0"/>
+            <TextBlock Grid.Column="1" Style="{DynamicResource Caption}" Margin="16,0,0,0"
+                       VerticalAlignment="Center" Text="预计生成 3 张盘 · 约 12 分钟"/>
+          </Grid>
+        </StackPanel>
+      </Grid>
+    </Grid>
+  </Grid>
+</Border>
